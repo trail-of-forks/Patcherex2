@@ -208,9 +208,10 @@ class TestCompiledObjectArch:
                 DEFAULT_VISIBILITY_EXTERN_DATA_CODE
             )
 
-    def test_fixed_recomp_embeds_absolute_external_data_address(self):
+    @pytest.mark.parametrize("target_cls", [ElfAmd64Linux, ElfAmd64LinuxRecomp])
+    def test_fixed_embeds_absolute_external_data_address(self, target_cls):
         path = os.path.join(BIN_LOCATION, "amd64/printf_nopie")
-        patcherex = CompileOnlyPatcherex(ElfAmd64LinuxRecomp, path)
+        patcherex = CompileOnlyPatcherex(target_cls, path)
         patcherex.symbols["g_auth_token"] = 0x404100
 
         compiled = patcherex.target.get_compiler(None).compile(EXTERN_DATA_CODE)
@@ -218,9 +219,10 @@ class TestCompiledObjectArch:
 
         assert any("0x404100" in instruction["op_str"] for instruction in instructions)
 
-    def test_fixed_recomp_rejects_forced_pic(self):
+    @pytest.mark.parametrize("target_cls", [ElfAmd64Linux, ElfAmd64LinuxRecomp])
+    def test_fixed_rejects_forced_pic(self, target_cls):
         path = os.path.join(BIN_LOCATION, "amd64/printf_nopie")
-        patcherex = CompileOnlyPatcherex(ElfAmd64LinuxRecomp, path)
+        patcherex = CompileOnlyPatcherex(target_cls, path)
         patcherex.symbols["g_auth_token"] = 0x404100
 
         with pytest.raises(UnsupportedRelocationError, match="g_auth_token"):
