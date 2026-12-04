@@ -31,8 +31,8 @@ class AngrAnalyzer(BinaryAnalyzer):
         self._load_base = None
         self._mapping_symbols = None
 
-    @override
     @property
+    @override
     def load_base(self) -> int:
         if self._load_base is None:
             self._load_base = self.p.loader.main_object.mapped_base

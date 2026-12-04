@@ -63,7 +63,7 @@ class BinaryAnalyzer(Protocol):
 
     @abstractmethod
     def get_all_symbols(self) -> dict[str, int]:
-        """Return a mapping of function symbol name to normalized address."""
+        """Return a mapping of symbol names to normalized addresses."""
         ...
 
     @abstractmethod

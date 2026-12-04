@@ -86,8 +86,8 @@ class GhidraAnalyzer(BinaryAnalyzer):
                     if temp_proj_dir_ctx is not None:
                         temp_proj_dir_ctx.cleanup()
 
-    @override
     @property
+    @override
     def load_base(self) -> int:
         return self.currentProgram.getImageBase().getOffset()
 
