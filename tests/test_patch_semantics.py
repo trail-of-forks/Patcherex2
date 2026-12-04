@@ -189,7 +189,8 @@ def test_addressed_c_function_patch_builds_helper_and_trampoline():
         (0, True),
         (0x3000, True),
     ]
-    assert patcher.symbols["__patcherex_0x1000"] == 0x3000
+    assert patcher.symbols["__patcherex_0x1000"] == 0x3001
+    assert patcher.sypy_info["patcherex_added_functions"] == ["0x3000"]
     assert updates == [(0x300, b"C")]
     assert len(trampoline_calls) == 1
     trampoline_args, trampoline_kwargs = trampoline_calls[0]
