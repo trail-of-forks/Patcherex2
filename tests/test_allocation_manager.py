@@ -1,4 +1,6 @@
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -11,6 +13,7 @@ from patcherex2.components.allocation_managers.allocation_manager import (
 )
 from patcherex2.targets.elf_arm_bare import (
     CustomAllocationManager,
+    CustomElf,
     FlashBlock,
     RamBlock,
 )
@@ -416,3 +419,37 @@ def test_finalize_trims_extents_across_coalesced_free_blocks():
 
     assert [block.size for block in manager.new_mapped_blocks] == [0x10, 0x1010]
     assert binfmt_tool.file_size == 0x11010
+
+
+@pytest.mark.parametrize("flag", [MemoryFlag.RX, MemoryFlag.RW])
+def test_arm_bare_startup_copy_only_for_ram_allocations(flag):
+    insert_trampoline = Mock()
+    entry = 0x10400
+    patcher = SimpleNamespace(
+        archinfo=SimpleNamespace(save_context_asm="", restore_context_asm=""),
+        utils=SimpleNamespace(insert_trampoline_code=insert_trampoline),
+    )
+    manager = CustomAllocationManager(patcher)
+    patcher.allocation_manager = manager
+    binary = Path(__file__).parent / "test_binaries" / "armhf" / "printf_nopie"
+    image = CustomElf(
+        patcher,
+        str(binary),
+        flash_start=0,
+        flash_end=0x1000000,
+        ram_start=0x20000000,
+        ram_end=0x20010000,
+        insert_points=[entry],
+    )
+    patcher.binfmt_tool = image
+    block = manager.allocate(16, flag=flag)
+
+    image.finalize()
+
+    if flag == MemoryFlag.RX:
+        insert_trampoline.assert_not_called()
+    else:
+        insert_trampoline.assert_called_once()
+        address, assembly = insert_trampoline.call_args.args
+        assert address == entry
+        assert hex(block.mem_addr) in assembly
