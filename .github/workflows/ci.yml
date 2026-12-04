@@ -44,10 +44,8 @@ jobs:
       - name: Run pytest
         run: python3 -m pytest
 
-  # Private tests need secrets unavailable to fork PRs, so this job is
-  # skipped on pull_request rather than installing and running nothing.
   private-test:
-    if: github.event_name != 'pull_request'
+    if: github.repository == 'purseclab/Patcherex2' && github.event_name != 'pull_request'
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
