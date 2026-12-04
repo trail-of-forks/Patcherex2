@@ -60,8 +60,8 @@ class IDAAnalyzer(BinaryAnalyzer):
         for lib in ida_libs:
             setattr(self, lib, self._headlessida.import_module(lib))
 
-    @override
     @property
+    @override
     def load_base(self) -> int:
         if self._load_base is None:
             self._load_base = self.ida_nalt.get_imagebase()
