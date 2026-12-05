@@ -39,6 +39,11 @@ RUN wget https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghid
 
 ENV GHIDRA_INSTALL_DIR=/ghidra_12.1.2_PUBLIC
 
+ENV UV_PYTHON_INSTALL_DIR=/opt/python
+RUN --mount=from=ghcr.io/astral-sh/uv:0.13.13,source=/uv,target=/usr/local/bin/uv \
+    uv venv --python 3.13 --seed /opt/venv
+ENV PATH="/opt/venv/bin:${PATH}"
+
 COPY . /patcherex2
 
 RUN pip install -U pip pytest ruff
