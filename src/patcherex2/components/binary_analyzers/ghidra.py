@@ -1,16 +1,10 @@
 from __future__ import annotations
 
 import logging
-import sys
 import tempfile
-from typing import final
+from typing import final, override
 
 from .binary_analyzer import BinaryAnalyzer, UnknownInstructionModeError
-
-if sys.version_info >= (3, 12):
-    from typing import override
-else:
-    from typing_extensions import override
 
 logger = logging.getLogger(__name__)
 

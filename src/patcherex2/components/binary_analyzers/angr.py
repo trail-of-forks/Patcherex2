@@ -1,20 +1,14 @@
 from __future__ import annotations
 
 import logging
-import sys
 import traceback
 from bisect import bisect_right
-from typing import final
+from typing import final, override
 
 import angr
 from archinfo import ArchARM
 
 from .binary_analyzer import BinaryAnalyzer, UnknownInstructionModeError
-
-if sys.version_info >= (3, 12):
-    from typing import override
-else:
-    from typing_extensions import override
 
 logger = logging.getLogger(__name__)
 
