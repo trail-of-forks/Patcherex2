@@ -69,5 +69,4 @@ class Assets:
                     f"expected {self.sha256}, got {actual}"
                 )
             with tarfile.open(archive_path) as tar:
-                # FIXME: better use filter here but it requires > py3.12. all tarball are manually verified to be safe so it's fine for now
-                tar.extractall(path=self.ASSETS_DIR / self.name)
+                tar.extractall(path=self.ASSETS_DIR / self.name, filter="data")
