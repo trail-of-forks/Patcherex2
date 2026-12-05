@@ -14,8 +14,7 @@ dependencies = [
     "lief",
     "keystone-engine",
     "intelhex",
-    "requests",
-    "typing-extensions==4.16.0; python_version < '3.12'"
+    "requests"
 ]
 
 [project.optional-dependencies]
