@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import logging
 import tempfile
+from typing import final, override
 
 from .binary_analyzer import BinaryAnalyzer, UnknownInstructionModeError
 
 logger = logging.getLogger(__name__)
 
 
-class Ghidra(BinaryAnalyzer):
+@final
+class GhidraAnalyzer(BinaryAnalyzer):
     def __init__(self, binary_path: str, language: str | None = None, **kwargs):
         import pyghidra
 
@@ -79,14 +81,17 @@ class Ghidra(BinaryAnalyzer):
                         temp_proj_dir_ctx.cleanup()
 
     @property
+    @override
     def load_base(self) -> int:
         return self.currentProgram.getImageBase().getOffset()
 
+    @override
     def normalize_addr(self, addr: int) -> int:
         if self.currentProgram.getRelocationTable().isRelocatable():
             addr -= self.load_base
         return addr
 
+    @override
     def denormalize_addr(self, addr: int) -> int:
         if self.currentProgram.getRelocationTable().isRelocatable():
             addr += self.load_base
@@ -98,6 +103,7 @@ class Ghidra(BinaryAnalyzer):
     def _to_ghidra_addr(self, addr: int):
         return self.flatapi.toAddr(hex(self.denormalize_addr(addr)))
 
+    @override
     def mem_addr_to_file_offset(self, addr: int) -> int:
         ghidra_addr = self._to_ghidra_addr(addr)
         try:
@@ -111,6 +117,7 @@ class Ghidra(BinaryAnalyzer):
                 f"Memory address {hex(addr)} is not mapped to the file"
             ) from None
 
+    @override
     def get_basic_block(self, addr: int) -> dict[str, int | list[int]]:
         logger.info(f"getting basic block at {hex(addr)} with ghidra")
         ghidra_addr = self._to_ghidra_addr(addr)
@@ -132,6 +139,7 @@ class Ghidra(BinaryAnalyzer):
             "instruction_addrs": instrs,
         }
 
+    @override
     def get_instr_bytes_at(self, addr: int, num_instr=1):
         ghidra_addr = self._to_ghidra_addr(addr)
         instr = self.currentProgram.getListing().getInstructionContaining(ghidra_addr)
@@ -147,6 +155,7 @@ class Ghidra(BinaryAnalyzer):
         )
         return b
 
+    @override
     def get_unused_funcs(self) -> list[dict[str, int]]:
         logger.info("getting unused funcs with ghidra")
         fi = self.currentProgram.getListing().getFunctions(True)
@@ -162,6 +171,7 @@ class Ghidra(BinaryAnalyzer):
                 )
         return unused_funcs
 
+    @override
     def get_all_symbols(self) -> dict[str, int]:
         logger.info("getting all symbols with ghidra")
         symbols = {}
@@ -193,6 +203,7 @@ class Ghidra(BinaryAnalyzer):
             symbols[f.getName()] = addr
         return symbols
 
+    @override
     def get_function(self, name_or_addr: int | str) -> dict[str, int] | None:
         if isinstance(name_or_addr, int):
             func = self.currentProgram.getListing().getFunctionContaining(
@@ -233,6 +244,7 @@ class Ghidra(BinaryAnalyzer):
         )
         return is_thumb
 
+    @override
     def is_thumb(self, addr: int) -> bool:
         mode = self.thumb_mode(addr)
         if mode is None:

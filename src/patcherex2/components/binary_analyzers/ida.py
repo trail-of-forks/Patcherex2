@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import final, override
 
 from .binary_analyzer import BinaryAnalyzer
 
 logger = logging.getLogger(__name__)
 
 
-class Ida(BinaryAnalyzer):
+@final
+class IDAAnalyzer(BinaryAnalyzer):
     _DEFAULT_LOAD_BASE = 0x0
 
     def __init__(self, binary_path: str, **kwargs) -> None:
@@ -53,21 +55,25 @@ class Ida(BinaryAnalyzer):
             setattr(self, lib, self._headlessida.import_module(lib))
 
     @property
+    @override
     def load_base(self) -> int:
         if self._load_base is None:
             self._load_base = self.ida_nalt.get_imagebase()
         return self._load_base
 
+    @override
     def normalize_addr(self, addr: int) -> int:
         if self.ida_ida.inf_is_dll():
             return addr - self.load_base
         return addr
 
+    @override
     def denormalize_addr(self, addr: int) -> int:
         if self.ida_ida.inf_is_dll():
             return addr + self.load_base
         return addr
 
+    @override
     def mem_addr_to_file_offset(self, addr: int) -> int:
         file_type = self.ida_loader.get_file_type_name()
         if "intel hex" in file_type.lower():
@@ -78,6 +84,7 @@ class Ida(BinaryAnalyzer):
             raise ValueError(f"Memory address {hex(addr)} is not mapped to the file")
         return file_offset
 
+    @override
     def get_basic_block(self, addr: int) -> dict[str, int | list[int]]:
         addr = self.denormalize_addr(addr)
         func = self.ida_funcs.get_func(addr)
@@ -102,6 +109,7 @@ class Ida(BinaryAnalyzer):
                     ],
                 }
 
+    @override
     def get_instr_bytes_at(self, addr: int, num_instr: int = 1):
         addr = self.denormalize_addr(addr)
         total_bytes = b""
@@ -112,6 +120,7 @@ class Ida(BinaryAnalyzer):
             current_addr += instr_len
         return total_bytes
 
+    @override
     def get_unused_funcs(self) -> list[dict[str, int]]:
         logger.info("Getting unused functions with IDA")
         unused_funcs = []
@@ -142,6 +151,7 @@ class Ida(BinaryAnalyzer):
             self.ida_nalt.enum_import_names(module, collect_import)
         return import_names
 
+    @override
     def get_all_symbols(self) -> dict[str, int]:
         logger.info("Getting all symbols with IDA")
         symbols = {}
@@ -174,6 +184,7 @@ class Ida(BinaryAnalyzer):
             symbols[name] = self.normalize_addr(addr)
         return symbols
 
+    @override
     def get_function(self, name_or_addr: int | str) -> dict[str, int] | None:
         if isinstance(name_or_addr, str):
             addr = self.ida_name.get_name_ea(self.ida_idaapi.BADADDR, name_or_addr)
@@ -189,6 +200,7 @@ class Ida(BinaryAnalyzer):
             "size": func.end_ea - func.start_ea,
         }
 
+    @override
     def is_thumb(self, addr: int) -> bool:
         addr = self.denormalize_addr(addr)
         return self.ida_segregs.get_sreg(addr, self.ida_idp.str2reg("T")) == 1
