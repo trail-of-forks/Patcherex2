@@ -19,7 +19,7 @@ Patcherex2 is a rewritten adaptation of the original [Patcherex](https://github.
 
 ## Installation
 
-Patcherex2 is available on PyPI and can be installed using pip. Alternatively, you can use the provided Docker image.
+Patcherex2 requires Python 3.13 or newer and is available on PyPI. Alternatively, you can use the provided Docker image.
 
 ### pip
 ```bash
