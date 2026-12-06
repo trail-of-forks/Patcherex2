@@ -9,6 +9,8 @@ import tempfile
 import cle
 from elftools.elf.elffile import ELFFile
 
+from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
+
 from ..assets.assets import Assets
 from .clang import Clang
 
@@ -156,7 +158,7 @@ class LLVMRecomp(Clang):
             # linker script
             _symbols = {}
             _symbols.update(self.p.symbols)
-            _symbols.update(self.p.binary_analyzer.get_all_symbols())
+            _symbols.update(symbol_addresses(self.p.binary_analyzer))
             _symbols.update(symbols)
 
             with open(os.path.join(td, "obj.o"), "rb") as f:

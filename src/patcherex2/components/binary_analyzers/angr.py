@@ -3,10 +3,17 @@ from __future__ import annotations
 import logging
 import traceback
 from bisect import bisect_right
+from collections.abc import Iterator
 from typing import final, override
 
 import angr
 from archinfo import ArchARM
+
+from patcherex2.components.binary_analyzers.symbol import (
+    ExternalSymbol,
+    MappedSymbol,
+    Symbol,
+)
 
 from .binary_analyzer import BinaryAnalyzer, UnknownInstructionModeError
 
@@ -185,27 +192,34 @@ class AngrAnalyzer(BinaryAnalyzer):
         return unused_funcs
 
     @override
-    def get_all_symbols(self) -> dict[str, int]:
+    def iter_symbols(self) -> Iterator[Symbol]:
         assert self.cfg is not None
         logger.info("Getting all symbols with angr")
-        symbols = {}
+        plt = getattr(self.p.loader.main_object, "plt", {})
         for symbol in self.p.loader.main_object.symbols:
             symbol_type = getattr(getattr(symbol, "type", None), "name", None)
-            if not symbol.name or getattr(symbol, "is_common", False):
-                continue
-            if not symbol.is_function and (
-                getattr(symbol, "is_import", False) or symbol_type != "TYPE_OBJECT"
+            if (
+                not symbol.name
+                or symbol.name in {"$a", "$t", "$d"}
+                or getattr(symbol, "is_common", False)
             ):
                 continue
-            symbols[symbol.name] = self.normalize_addr(symbol.rebased_addr)
+            if symbol.is_import:
+                yield ExternalSymbol(symbol.name)
+                continue
+            if not symbol.is_function and symbol_type != "TYPE_OBJECT":
+                continue
+            yield MappedSymbol(
+                symbol.name,
+                self.normalize_addr(symbol.rebased_addr),
+                is_stub=plt.get(symbol.name) == symbol.rebased_addr,
+            )
         for func in self.p.kb.functions.values():
-            # make it compatible with old angr versions
-            if func.is_simprocedure or getattr(
-                func, "is_alignment", getattr(func, "alignment", False)
-            ):
+            if func.is_simprocedure or getattr(func, "is_alignment", False):
                 continue
-            symbols[func.name] = self.normalize_addr(func.addr)
-        return symbols
+            yield MappedSymbol(
+                func.name, self.normalize_addr(func.addr), is_stub=func.is_plt
+            )
 
     @override
     def get_function(self, name_or_addr: int | str) -> dict[str, int] | None:

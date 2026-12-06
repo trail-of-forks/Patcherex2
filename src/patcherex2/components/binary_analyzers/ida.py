@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterator
 from typing import final, override
+
+from patcherex2.components.binary_analyzers.symbol import (
+    ExternalSymbol,
+    MappedSymbol,
+    Symbol,
+)
 
 from .binary_analyzer import BinaryAnalyzer
 
@@ -152,9 +159,8 @@ class IDAAnalyzer(BinaryAnalyzer):
         return import_names
 
     @override
-    def get_all_symbols(self) -> dict[str, int]:
+    def iter_symbols(self) -> Iterator[Symbol]:
         logger.info("Getting all symbols with IDA")
-        symbols = {}
         import_names = self._get_import_names()
         for symbol in range(self.ida_name.get_nlist_size()):
             name = self.ida_name.get_nlist_name(symbol)
@@ -163,26 +169,34 @@ class IDAAnalyzer(BinaryAnalyzer):
             addr = self.ida_name.get_nlist_ea(symbol)
             if addr == self.ida_idaapi.BADADDR:
                 continue
-            is_function = self.ida_funcs.get_func(addr) is not None
-            if is_function:
-                symbols[name] = self.normalize_addr(addr)
-                continue
             segment = self.ida_segment.getseg(addr)
-            if (
-                name in import_names
-                or segment is None
-                or segment.type == self.ida_segment.SEG_XTRN
-                or segment.perm & self.ida_segment.SEGPERM_EXEC
-                or not (
-                    segment.perm
-                    & (self.ida_segment.SEGPERM_READ | self.ida_segment.SEGPERM_WRITE)
+            if segment is None:
+                continue
+            if segment.type == self.ida_segment.SEG_XTRN:
+                yield ExternalSymbol(name)
+                continue
+            func = self.ida_funcs.get_func(addr)
+            normalized = self.normalize_addr(addr)
+            if func is not None and func.start_ea == addr:
+                if self.is_thumb(normalized):
+                    normalized |= 1
+                yield MappedSymbol(
+                    name,
+                    normalized,
+                    is_stub=bool(func.flags & self.ida_funcs.FUNC_THUNK),
                 )
+                continue
+            if name in import_names:
+                yield ExternalSymbol(name)
+                continue
+            if segment.perm & self.ida_segment.SEGPERM_EXEC or not (
+                segment.perm
+                & (self.ida_segment.SEGPERM_READ | self.ida_segment.SEGPERM_WRITE)
             ):
                 continue
             if not self.ida_bytes.has_user_name(self.ida_bytes.get_full_flags(addr)):
                 continue
-            symbols[name] = self.normalize_addr(addr)
-        return symbols
+            yield MappedSymbol(name, normalized)
 
     @override
     def get_function(self, name_or_addr: int | str) -> dict[str, int] | None:
@@ -202,5 +216,7 @@ class IDAAnalyzer(BinaryAnalyzer):
 
     @override
     def is_thumb(self, addr: int) -> bool:
-        addr = self.denormalize_addr(addr)
-        return self.ida_segregs.get_sreg(addr, self.ida_idp.str2reg("T")) == 1
+        register = self.ida_idp.str2reg("T")
+        if register < 0:
+            return False
+        return self.ida_segregs.get_sreg(self.denormalize_addr(addr), register) == 1

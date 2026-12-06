@@ -83,3 +83,10 @@ def test_mem_addr_to_file_offset_rejects_unmapped_address():
 
     with pytest.raises(ValueError, match="0x1000"):
         analyzer.mem_addr_to_file_offset(0x1000)
+
+
+def test_architecture_without_thumb_register():
+    analyzer = IDAAnalyzer.__new__(IDAAnalyzer)
+    analyzer.ida_idp = SimpleNamespace(str2reg=lambda _name: -1)
+
+    assert not analyzer.is_thumb(0x1000)

@@ -1,5 +1,13 @@
 # Advanced Usage
 
+## Inspect analyzer symbols
+
+Use `p.binary_analyzer.iter_symbols()` to enumerate mapped symbols and external
+references. For lookup by name, `get_all_symbols()` returns a dictionary of
+`MappedSymbol` objects. Read `.addr` for the normalized address and `.is_stub`
+to identify forwarding stubs. The lookup prefers a definition over a stub and
+omits names with conflicting addresses at the same precedence.
+
 ## Reuse Unreachable Code Locations
 Patcherex2 can be used to reuse unreachable code locations in the binary.
 Add the following code anywhere before `apply_patches` to reuse unreachable code.

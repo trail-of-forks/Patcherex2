@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from collections.abc import Iterator
 from typing import Protocol, runtime_checkable
+
+from patcherex2.components.binary_analyzers.symbol import MappedSymbol, Symbol
 
 
 class UnknownInstructionModeError(RuntimeError):
@@ -62,9 +65,24 @@ class BinaryAnalyzer(Protocol):
         ...
 
     @abstractmethod
-    def get_all_symbols(self) -> dict[str, int]:
-        """Return a mapping of symbol names to normalized addresses."""
+    def iter_symbols(self) -> Iterator[Symbol]:
+        """Yield named symbols, including unresolved external references."""
         ...
+
+    def get_all_symbols(self) -> dict[str, MappedSymbol]:
+        """Resolve each name to a unique definition or, failing that, a unique stub."""
+        best: dict[str, MappedSymbol] = {}
+        ambiguous: set[str] = set()
+        for symbol in self.iter_symbols():
+            if not isinstance(symbol, MappedSymbol):
+                continue
+            existing = best.get(symbol.name)
+            if existing is None or (existing.is_stub and not symbol.is_stub):
+                best[symbol.name] = symbol
+                ambiguous.discard(symbol.name)
+            elif existing.is_stub == symbol.is_stub and existing.addr != symbol.addr:
+                ambiguous.add(symbol.name)
+        return {name: symbol for name, symbol in best.items() if name not in ambiguous}
 
     @abstractmethod
     def get_function(self, name_or_addr: int | str) -> dict[str, int] | None:
@@ -79,3 +97,8 @@ class BinaryAnalyzer(Protocol):
     def is_thumb(self, addr: int) -> bool:
         """Whether ``addr`` holds Thumb-mode code (always false off ARM)."""
         ...
+
+
+def symbol_addresses(analyzer: BinaryAnalyzer) -> dict[str, int]:
+    """Return resolved addresses for assembly and linking."""
+    return {name: symbol.addr for name, symbol in analyzer.get_all_symbols().items()}
