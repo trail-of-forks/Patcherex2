@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 
+from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
+
 from .compiler import Compiler
 
 logger = logging.getLogger(__name__)
@@ -46,7 +48,7 @@ class ClangArm(Compiler):
         # FIXME: damn this is too hacky
         _symbols = {}
         _symbols.update(self.p.symbols)
-        _symbols.update(self.p.binary_analyzer.get_all_symbols())
+        _symbols.update(symbol_addresses(self.p.binary_analyzer))
         _symbols.update(symbols)
         symbols = _symbols
         disasm = self.p.disassembler.disassemble(compiled, base=base, is_thumb=is_thumb)

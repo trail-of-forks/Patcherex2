@@ -5,7 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 from patcherex2.components.binary_analyzers.angr import AngrAnalyzer
+from patcherex2.components.binary_analyzers.binary_analyzer import BinaryAnalyzer
 from patcherex2.components.binary_analyzers.ida import IDAAnalyzer
+from patcherex2.components.binary_analyzers.symbol import ExternalSymbol, MappedSymbol
 from patcherex2.components.compilers.compiler import UndefinedSymbolError
 from patcherex2.targets import ElfAmd64Linux
 
@@ -74,7 +76,25 @@ def test_angr_excludes_imported_and_common_objects():
         kb=SimpleNamespace(functions={}),
     )
 
-    assert analyzer.get_all_symbols() == {"defined": 0x401000}
+    assert list(analyzer.iter_symbols()) == [
+        ExternalSymbol("imported"),
+        MappedSymbol("defined", 0x401000),
+    ]
+    assert analyzer.get_all_symbols() == {"defined": MappedSymbol("defined", 0x401000)}
+
+
+def test_angr_keeps_aligned_functions_without_an_alignment_marker():
+    analyzer = AngrAnalyzer(BINARY)
+    analyzer._cfg = object()
+    function = SimpleNamespace(
+        name="aligned", addr=0x2000, alignment=16, is_simprocedure=False, is_plt=False
+    )
+    analyzer._p = SimpleNamespace(
+        loader=SimpleNamespace(main_object=SimpleNamespace(pic=False, symbols=[])),
+        kb=SimpleNamespace(functions={function.addr: function}),
+    )
+
+    assert analyzer.get_all_symbols() == {"aligned": MappedSymbol("aligned", 0x2000)}
 
 
 def test_ida_excludes_imported_data_but_keeps_functions_and_named_data():
@@ -96,7 +116,10 @@ def test_ida_excludes_imported_data_but_keeps_functions_and_named_data():
     )
     analyzer.ida_idaapi = SimpleNamespace(BADADDR=-1)
     analyzer.ida_funcs = SimpleNamespace(
-        get_func=lambda addr: object() if addr == 0x2000 else None
+        get_func=lambda addr: (
+            SimpleNamespace(start_ea=addr, flags=0) if addr == 0x2000 else None
+        ),
+        FUNC_THUNK=0x80,
     )
     analyzer.ida_segment = SimpleNamespace(
         getseg=lambda _addr: SimpleNamespace(type=0, perm=4),
@@ -109,11 +132,12 @@ def test_ida_excludes_imported_data_but_keeps_functions_and_named_data():
         get_full_flags=lambda addr: addr,
         has_user_name=lambda flags: flags in (0x1000, 0x3000),
     )
+    analyzer.is_thumb = lambda addr: False
     analyzer.normalize_addr = lambda addr: addr
 
     assert analyzer.get_all_symbols() == {
-        "imported": 0x2000,
-        "defined": 0x3000,
+        "imported": MappedSymbol("imported", 0x2000),
+        "defined": MappedSymbol("defined", 0x3000),
     }
 
 
@@ -171,3 +195,23 @@ def test_compile_caches_object_but_relinks_for_each_base(monkeypatch):
     assert compile_calls == 1
     assert link_calls == 2
     assert symbol_calls == 1
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_symbol_resolution_uses_unique_definitions(reverse):
+    symbols = [
+        MappedSymbol("same", 4),
+        MappedSymbol("same", 4),
+        MappedSymbol("resolved", 8, is_stub=True),
+        MappedSymbol("resolved", 12),
+        MappedSymbol("ambiguous", 16),
+        MappedSymbol("ambiguous", 20),
+        ExternalSymbol("imported"),
+    ]
+    if reverse:
+        symbols.reverse()
+    analyzer = SimpleNamespace(iter_symbols=lambda: iter(symbols))
+    assert BinaryAnalyzer.get_all_symbols(analyzer) == {
+        "same": MappedSymbol("same", 4),
+        "resolved": MappedSymbol("resolved", 12),
+    }

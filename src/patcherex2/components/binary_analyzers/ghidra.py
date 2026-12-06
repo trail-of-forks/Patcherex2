@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import logging
 import tempfile
+from collections.abc import Iterator
 from typing import final, override
+
+from patcherex2.components.binary_analyzers.symbol import (
+    ExternalSymbol,
+    MappedSymbol,
+    Symbol,
+)
 
 from .binary_analyzer import BinaryAnalyzer, UnknownInstructionModeError
 
@@ -172,36 +179,35 @@ class GhidraAnalyzer(BinaryAnalyzer):
         return unused_funcs
 
     @override
-    def get_all_symbols(self) -> dict[str, int]:
-        logger.info("getting all symbols with ghidra")
-        symbols = {}
-        for symbol in self.currentProgram.getSymbolTable().getAllSymbols(False):
-            if not symbol.isPrimary():
-                continue
-            if (
-                symbol.getSymbolType()
-                == self.ghidra.program.model.symbol.SymbolType.FUNCTION
-            ):
+    def iter_symbols(self) -> Iterator[Symbol]:
+        """Report primary symbols in loaded memory and named external references."""
+        listing = self.currentProgram.getListing()
+        memory = self.currentProgram.getMemory()
+        for symbol in self.currentProgram.getSymbolTable().getAllSymbols(True):
+            name = symbol.getName()
+            if not name or not symbol.isPrimary():
                 continue
             address = symbol.getAddress()
-            if not address.isMemoryAddress() or not symbol.getName():
+            if not address.isMemoryAddress():
+                if symbol.isExternal():
+                    yield ExternalSymbol(name)
                 continue
-            if (
-                self.currentProgram.getListing().getDefinedDataContaining(address)
-                is None
-            ):
+            block = memory.getBlock(address)
+            if block is None:
                 continue
-            symbols[symbol.getName()] = self._normalize_ghidra_addr(address)
-        fi = self.currentProgram.getListing().getFunctions(True)
-        for f in fi:
-            # Preserve the first duplicate; the backend relies on its PLT ordering.
-            if f.getName() in symbols:
+            if block.getName() == "EXTERNAL":
+                yield ExternalSymbol(name)
                 continue
-            addr = self._normalize_ghidra_addr(f.getEntryPoint())
-            if self.is_thumb(addr):
-                addr += 1
-            symbols[f.getName()] = addr
-        return symbols
+            normalized = self._normalize_ghidra_addr(address)
+            if normalized < 0:
+                continue
+            func = listing.getFunctionAt(address)
+            if func is not None:
+                if self.is_thumb(normalized):
+                    normalized |= 1
+                yield MappedSymbol(name, normalized, is_stub=bool(func.isThunk()))
+            elif listing.getDefinedDataContaining(address) is not None:
+                yield MappedSymbol(name, normalized)
 
     @override
     def get_function(self, name_or_addr: int | str) -> dict[str, int] | None:

@@ -91,3 +91,23 @@ def test_missing_tmode_register_is_definitely_arm():
 
     assert analyzer.thumb_mode(0x234) is False
     assert analyzer.is_thumb(0x234) is False
+
+
+def test_symbols_below_image_base_are_excluded():
+    analyzer = make_analyzer(register_value=0)
+    address = FakeAddress(0x20)
+    address.isMemoryAddress = lambda: True
+    symbol = SimpleNamespace(
+        getName=lambda: "file_header",
+        isPrimary=lambda: True,
+        getAddress=lambda: address,
+    )
+    analyzer.currentProgram.getSymbolTable = lambda: SimpleNamespace(
+        getAllSymbols=lambda _dynamic: [symbol]
+    )
+    analyzer.currentProgram.getMemory = lambda: SimpleNamespace(
+        getBlock=lambda _address: SimpleNamespace(getName=lambda: "headers")
+    )
+    analyzer.currentProgram.getListing = lambda: SimpleNamespace()
+
+    assert list(analyzer.iter_symbols()) == []

@@ -1,5 +1,7 @@
 import logging
 
+from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
+
 logger = logging.getLogger(__name__)
 
 
@@ -11,7 +13,7 @@ class Assembler:
         if symbols is None:
             symbols = {}
         if not hasattr(self, "_binary_symbols_cache"):
-            self._binary_symbols_cache = self.p.binary_analyzer.get_all_symbols()
+            self._binary_symbols_cache = symbol_addresses(self.p.binary_analyzer)
         _symbols = {}
         _symbols.update(self.p.symbols)
         _symbols.update(self._binary_symbols_cache)
