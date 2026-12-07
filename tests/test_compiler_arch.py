@@ -1,4 +1,5 @@
 import os
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -160,6 +161,25 @@ class CompileOnlyPatcherex:
 
 
 class TestCompiledObjectArch:
+    @pytest.mark.parametrize(
+        "target_cls,binary",
+        [
+            (ElfAmd64Linux, "amd64/printf_nopie"),
+            (ElfAmd64Linux, "amd64/printf_pie"),
+            (ElfArmLinux, "armhf/printf_nopie"),
+            *RECOMP_TARGETS,
+        ],
+    )
+    def test_compiles_textual_ir(self, target_cls, binary):
+        patcher = CompileOnlyPatcherex(target_cls, os.path.join(BIN_LOCATION, binary))
+        compiler = patcher.target.get_compiler(None)
+        source = "define i32 @answer() nounwind { ret i32 42 }"
+        assert compiler.compile(
+            source, extension=".ll", is_thumb=target_cls is ElfArmLinux
+        )
+        with pytest.raises(subprocess.CalledProcessError):
+            compiler.compile(source, is_thumb=target_cls is ElfArmLinux)
+
     @pytest.mark.parametrize("target_cls,binary", TARGETS)
     def test_compiles_for_target_arch(self, target_cls, binary):
         path = os.path.join(BIN_LOCATION, binary)

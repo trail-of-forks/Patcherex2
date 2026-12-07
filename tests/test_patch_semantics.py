@@ -136,7 +136,7 @@ def test_named_c_patch_recompiles_until_final_address_bytes_fit():
     assert updates == [(0x200, b"C" * 7)]
 
 
-def test_addressed_c_function_patch_builds_helper_and_trampoline():
+def test_addressed_ir_function_patch_builds_helper_and_trampoline():
     compile_calls = []
     trampoline_calls = []
     updates = []
@@ -175,7 +175,8 @@ def test_addressed_c_function_patch_builds_helper_and_trampoline():
     )
     patch = InsertFunctionPatch(
         0x1000,
-        "void helper(void) {}",
+        "define void @helper() { ret void }",
+        compile_opts={"extension": ".ll"},
         detour_pos=0x2000,
         symbols={"external": 0x4000},
         prefunc="SAVE_CONTEXT pre",
@@ -185,6 +186,7 @@ def test_addressed_c_function_patch_builds_helper_and_trampoline():
 
     patch.apply(patcher)
 
+    assert all(kwargs["extension"] == ".ll" for _, _, kwargs in compile_calls)
     assert [(base, kwargs["is_thumb"]) for _, base, kwargs in compile_calls] == [
         (0, True),
         (0x3000, True),

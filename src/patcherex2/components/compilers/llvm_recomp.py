@@ -5,6 +5,7 @@ import logging
 import os
 import subprocess
 import tempfile
+from typing import Literal
 
 import cle
 from elftools.elf.elffile import ELFFile
@@ -32,13 +33,19 @@ class LLVMRecomp(Clang):
         symbols: dict[str, int] | None = None,
         extra_compiler_flags: list[str] | None = None,
         is_thumb=False,
+        *,
+        extension: Literal[".c", ".ll"] = ".c",
         **kwargs,
     ) -> bytes:
         if symbols is None:
             symbols = {}
         if extra_compiler_flags is None:
             extra_compiler_flags = []
-        if self.p.binfmt_tool.is_position_independent:
+        if extension not in (".c", ".ll"):
+            raise ValueError(
+                f"Unsupported source extension {extension!r}, expected '.c' or '.ll'"
+            )
+        if extension == ".c" and self.p.binfmt_tool.is_position_independent:
             code = self._NON_PREEMPTIBLE_SOURCE_HEADER + code
         llc_relocation_flag = (
             "-relocation-model=pic"
@@ -47,12 +54,12 @@ class LLVMRecomp(Clang):
         )
         with tempfile.TemporaryDirectory() as td:
             # source file
-            with open(os.path.join(td, "code.c"), "w") as f:
+            with open(os.path.join(td, f"input{extension}"), "w") as f:
                 f.write(code)
 
             librecomp_path = os.path.join(self._assets_path, "libRecompiler.so")
 
-            # c -> ll
+            # Normalize input to textual IR.
             try:
                 args = (
                     [self._compiler]
@@ -67,7 +74,7 @@ class LLVMRecomp(Clang):
                         "-g",
                         "-o",
                         os.path.join(td, "code.ll"),
-                        os.path.join(td, "code.c"),
+                        os.path.join(td, f"input{extension}"),
                         "-I/usr/lib/clang/15/include",
                     ]
                 )
