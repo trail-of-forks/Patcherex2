@@ -1,8 +1,10 @@
 from types import SimpleNamespace
 
+import keystone
 import pytest
 
-from patcherex2.components.assemblers.assembler import Assembler, UnresolvedSymbolError
+from patcherex2.components.assemblers.assembler import UnresolvedSymbolError
+from patcherex2.components.assemblers.keystone import Keystone
 from patcherex2.components.binary_analyzers.symbol import MappedSymbol
 
 
@@ -10,8 +12,10 @@ from patcherex2.components.binary_analyzers.symbol import MappedSymbol
 def assembler():
     mapped = {"puts": MappedSymbol("puts", 0x2000)}
     analyzer = SimpleNamespace(get_all_symbols=lambda: mapped)
-    return Assembler(
-        SimpleNamespace(binary_analyzer=analyzer, symbols={"data": 0x1000})
+    return Keystone(
+        SimpleNamespace(binary_analyzer=analyzer, symbols={"data": 0x1000}),
+        keystone.KS_ARCH_X86,
+        keystone.KS_MODE_64,
     )
 
 

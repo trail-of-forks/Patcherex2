@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import re
+from typing import final, override
 
 from ..components.allocation_managers.allocation_manager import AllocationManager
 from ..components.archinfo.s390x import S390xInfo
@@ -13,8 +16,10 @@ from ..components.utils.utils import Utils
 from .target import Target
 
 
+@final
 class S390xAssembler(Keystone):
-    def _assemble(self, code: str, base=0, **kwargs) -> bytes:
+    @override
+    def _assemble(self, code: str, base: int = 0, **kwargs) -> bytes:
         if base is not None:
             new_code = ""
             for line in code.splitlines():

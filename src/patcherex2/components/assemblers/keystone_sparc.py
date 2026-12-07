@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 import logging
 import re
+from typing import final, override
 
 import keystone
 
@@ -8,8 +11,10 @@ from .keystone import Keystone
 logger = logging.getLogger(__name__)
 
 
+@final
 class KeystoneSparc(Keystone):
-    def _pre_assemble_hook(self, code: str, base=0) -> str:
+    @override
+    def _pre_assemble_hook(self, code: str, base: int = 0) -> str:
         # Hack for sparc, remove this hack if keystone supports sparc relative addressing correctly
         # https://www.gaisler.com/doc/sparcv8.pdf
         # call (B.24.), all branches instr (B.21.) jumps to PC + 4ximm, so we need to convert absolute address to relative address

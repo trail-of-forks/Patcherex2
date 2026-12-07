@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import logging
+from typing import override
 
 import keystone
 
@@ -14,7 +17,8 @@ class Keystone(Assembler):
         self.mode = mode
         self.ks = keystone.Ks(arch, mode)
 
-    def _assemble(self, code: str, base=0, **kwargs) -> bytes:
+    @override
+    def _assemble(self, code: str, base: int = 0, **kwargs) -> bytes:
         try:
             # Keystone uses semicolons as instruction separators, not newlines
             code = code.replace("\n", ";")

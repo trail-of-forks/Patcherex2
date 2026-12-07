@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import logging
 import os
 import subprocess
 import tempfile
+from typing import final, override
 
 from ..assets.assets import Assets
 from .assembler import Assembler
@@ -9,12 +12,14 @@ from .assembler import Assembler
 logger = logging.getLogger(__name__)
 
 
+@final
 class Bcc(Assembler):
     def __init__(self, p) -> None:
         super().__init__(p)
         self.assets_path = Assets("bcc").path
 
-    def _assemble(self, code: str, base=0, **kwargs) -> bytes:
+    @override
+    def _assemble(self, code: str, base: int = 0, **kwargs) -> bytes:
         with tempfile.TemporaryDirectory() as td:
             with open(os.path.join(td, "code.s"), "w") as f:
                 f.write(f".org {hex(base)}\n")
