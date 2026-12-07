@@ -1,7 +1,9 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
+from patcherex2 import Patcherex
 from patcherex2.components.archinfo.x86 import X86Info
 from patcherex2.components.utils.utils import Utils
 from patcherex2.patches.function_patches import (
@@ -10,6 +12,7 @@ from patcherex2.patches.function_patches import (
 )
 from patcherex2.patches.instruction_patches import (
     InsertInstructionPatch,
+    ModifyInstructionPatch,
     RemoveInstructionPatch,
 )
 
@@ -265,3 +268,34 @@ def test_explicit_named_asm_detour_is_a_memory_address():
 
     assert patcher.symbols["helper"] == 0x401234
     assert updates == [(0x1234, b"A")]
+
+
+def test_modify_function_rejects_unknown_function():
+    patcher = Patcherex.__new__(Patcherex)
+    patcher.binary_analyzer = Mock()
+    patcher.binary_analyzer.get_function.return_value = None
+    with pytest.raises(ValueError, match="unknown function 'missing'"):
+        ModifyFunctionPatch("missing", "").apply(patcher)
+
+
+def test_remove_instruction_rejects_missing_bytes():
+    patcher = Patcherex.__new__(Patcherex)
+    patcher.binary_analyzer = Mock()
+    patcher.binary_analyzer.get_instr_bytes_at.return_value = None
+    with pytest.raises(ValueError, match="No instruction bytes at 0x1000"):
+        RemoveInstructionPatch(0x1000).apply(patcher)
+
+
+@pytest.mark.parametrize("original", [None, b"1"])
+def test_modify_instruction_rejects_incomplete_decode(original):
+    patcher = SimpleNamespace(
+        assembler=SimpleNamespace(assemble=lambda *args, **kwargs: b"12"),
+        archinfo=SimpleNamespace(is_variable_length_isa=True),
+        symbols={},
+        binary_analyzer=SimpleNamespace(
+            is_thumb=lambda addr: False,
+            get_instr_bytes_at=lambda addr, num_instr: original,
+        ),
+    )
+    with pytest.raises(ValueError, match="Insufficient instruction bytes at 0x1000"):
+        ModifyInstructionPatch(0x1000, "nop").apply(patcher)
