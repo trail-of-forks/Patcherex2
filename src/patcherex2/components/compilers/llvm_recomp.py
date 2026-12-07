@@ -12,8 +12,8 @@ from elftools.elf.elffile import ELFFile
 
 from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER
 from patcherex2.components.binary_analyzer import symbol_addresses
-
-from .clang import Clang
+from patcherex2.components.command_runner import DEFAULT_COMMAND_RUNNER, CommandRunner
+from patcherex2.components.compilers.clang import Clang
 
 logger = logging.getLogger(__name__)
 
@@ -21,9 +21,16 @@ logger = logging.getLogger(__name__)
 class LLVMRecomp(Clang):
     @override
     def __init__(
-        self, p, clang_version=15, compiler_flags: list[str] | None = None
+        self,
+        p,
+        clang_version=15,
+        compiler_flags: list[str] | None = None,
+        *,
+        command_runner: CommandRunner = DEFAULT_COMMAND_RUNNER,
     ) -> None:
-        super().__init__(p, clang_version, compiler_flags)
+        super().__init__(
+            p, clang_version, compiler_flags, command_runner=command_runner
+        )
         self._clang_version = clang_version
         self._assets_path = DEFAULT_ASSET_RESOLVER.resolve("llvm_recomp")
 
@@ -80,7 +87,7 @@ class LLVMRecomp(Clang):
                         "-I/usr/lib/clang/15/include",
                     ]
                 )
-                subprocess.run(args, check=True, capture_output=True)
+                self.command_runner.run(args)
             except subprocess.CalledProcessError as e:
                 logger.error(e.stderr.decode("utf-8"))
                 raise
@@ -97,7 +104,7 @@ class LLVMRecomp(Clang):
                         "-o",
                         os.path.join(td, "code.ll"),
                     ]
-                    subprocess.run(args, check=True, capture_output=True)
+                    self.command_runner.run(args)
                 except subprocess.CalledProcessError as e:
                     logger.error(e.stderr.decode("utf-8"))
                     raise
@@ -115,7 +122,7 @@ class LLVMRecomp(Clang):
                         os.path.join(td, "code.mir"),
                         llc_relocation_flag,
                     ]
-                    subprocess.run(args, check=True, capture_output=True)
+                    self.command_runner.run(args)
                 except subprocess.CalledProcessError as e:
                     logger.error(e.stderr.decode("utf-8"))
                     raise
@@ -131,7 +138,7 @@ class LLVMRecomp(Clang):
                         os.path.join(td, "code.mir"),
                         llc_relocation_flag,
                     ]
-                    subprocess.run(args, check=True, capture_output=True)
+                    self.command_runner.run(args)
                 except subprocess.CalledProcessError as e:
                     logger.error(e.stderr.decode("utf-8"))
                     raise
@@ -145,7 +152,7 @@ class LLVMRecomp(Clang):
                         llc_relocation_flag,
                         "--filetype=obj",
                     ]
-                    subprocess.run(args, check=True, capture_output=True)
+                    self.command_runner.run(args)
                 except subprocess.CalledProcessError as e:
                     logger.error(e.stderr.decode("utf-8"))
                     raise
@@ -159,7 +166,7 @@ class LLVMRecomp(Clang):
                         llc_relocation_flag,
                         "--filetype=obj",
                     ]
-                    subprocess.run(args, check=True, capture_output=True)
+                    self.command_runner.run(args)
                 except subprocess.CalledProcessError as e:
                     logger.error(e.stderr.decode("utf-8"))
                     raise
@@ -212,7 +219,7 @@ class LLVMRecomp(Clang):
                     "-o",
                     os.path.join(td, "obj_linked.o"),
                 ]
-                subprocess.run(args, check=True, capture_output=True)
+                self.command_runner.run(args)
             except subprocess.CalledProcessError as e:
                 logger.error(e.stderr.decode("utf-8"))
                 raise
