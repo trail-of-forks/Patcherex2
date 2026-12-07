@@ -195,6 +195,7 @@ class InsertFunctionPatch(Patch):
             self.code,
             is_thumb=p.binary_analyzer.is_thumb(addr),
             symbols=self.symbols,
+            compile_opts=self.compile_opts,
         ).apply(p)
 
         instrs = ""

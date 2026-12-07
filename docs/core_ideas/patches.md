@@ -83,3 +83,16 @@ Examples:
     InsertFunctionPatch("bar", "int bar() { return 42; }")
     ModifyFunctionPatch("foo", "int bar(void); int foo() { return bar(); }")
     ```
+
+### LLVM IR function patches
+
+Clang-based targets accept textual LLVM IR for function patches. Pass
+`compile_opts={"extension": ".ll"}` to select IR. The default source language is C.
+
+```python
+InsertFunctionPatch(
+    "answer",
+    "define i32 @answer() nounwind { ret i32 42 }",
+    compile_opts={"extension": ".ll"},
+)
+```

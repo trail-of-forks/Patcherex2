@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import tempfile
+from typing import Literal
 
 import cle
 from elftools.elf import enums
@@ -44,7 +45,7 @@ class Compiler:
         self.p = p
         # preserve_none is a special attribute flag to allow us to control more registers as input to a C function
         self.preserve_none = False
-        self._object_cache: dict[tuple[str, tuple[str, ...], str], bytes] = {}
+        self._object_cache: dict[tuple[str, tuple[str, ...], str, str], bytes] = {}
         self._binary_symbols_cache: dict[str, int] | None = None
 
     def check_object_arch(self, elf) -> None:
@@ -172,25 +173,31 @@ class Compiler:
         base=0,
         symbols: dict[str, int] | None = None,
         extra_compiler_flags: list[str] | None = None,
+        *,
+        extension: Literal[".c", ".ll"] = ".c",
         **kwargs,
     ) -> bytes:
         if symbols is None:
             symbols = {}
         if extra_compiler_flags is None:
             extra_compiler_flags = []
-        if self.p.binfmt_tool.is_position_independent:
+        if extension not in (".c", ".ll"):
+            raise ValueError(
+                f"Unsupported source extension {extension!r}, expected '.c' or '.ll'"
+            )
+        if extension == ".c" and self.p.binfmt_tool.is_position_independent:
             code = self._NON_PREEMPTIBLE_SOURCE_HEADER + code
         compiler_flags = (
             tuple(self._compiler_flags)
             + tuple(self.pic_compiler_flags())
             + tuple(extra_compiler_flags)
         )
-        object_key = (self._compiler, compiler_flags, code)
+        object_key = (self._compiler, compiler_flags, extension, code)
         with tempfile.TemporaryDirectory() as td:
             object_path = os.path.join(td, "obj.o")
             object_bytes = self._object_cache.get(object_key)
             if object_bytes is None:
-                source_path = os.path.join(td, "code.c")
+                source_path = os.path.join(td, f"input{extension}")
                 with open(source_path, "w") as f:
                     f.write(code)
                 try:
