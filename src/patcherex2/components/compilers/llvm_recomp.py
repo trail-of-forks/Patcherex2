@@ -187,9 +187,7 @@ class LLVMRecomp(Clang):
                                 _symbols[sym.name] = addr
                         except ValueError:
                             pass
-            linker_script_symbols = "".join(
-                f"{name} = {hex(addr)};" for name, addr in _symbols.items()
-            )
+            linker_script_symbols = self._linker_symbol_assignments(_symbols)
 
             linker_script = f"SECTIONS {{ .patcherex2 : SUBALIGN(0) {{ . = {hex(base)}; *(.text) {linker_script_rodata_sections} {linker_script_symbols} }} }}"
             with open(os.path.join(td, "linker.ld"), "w") as f:

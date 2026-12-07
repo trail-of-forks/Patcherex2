@@ -229,3 +229,24 @@ class TestCompiledObjectArch:
             patcherex.target.get_compiler(None).compile(
                 EXTERN_DATA_CODE, extra_compiler_flags=["-fPIC"]
             )
+
+
+@pytest.mark.parametrize("target_cls", [ElfAmd64Linux, ElfAmd64LinuxRecomp])
+@pytest.mark.parametrize("label", ["s_[%s]_value=%d", "."])
+def test_unrelated_label_preserves_linked_patch(target_cls, label):
+    path = os.path.join(BIN_LOCATION, "amd64/printf_nopie")
+    patcherex = CompileOnlyPatcherex(target_cls, path)
+    patcherex.symbols["g_auth_token"] = 0x404100
+    compiler = patcherex.target.get_compiler(None)
+    expected = compiler.compile(EXTERN_DATA_CODE)
+
+    assert compiler.compile(EXTERN_DATA_CODE, symbols={label: 0x200}) == expected
+
+
+def test_linker_symbol_name_boundaries():
+    symbols = {"$a": 1, ".label": 2, "a.0": 3, "_4": 4, "": 5, "2a": 6, "a\n": 7}
+
+    assert (
+        Compiler._linker_symbol_assignments(symbols)
+        == "$a = 0x1;.label = 0x2;a.0 = 0x3;_4 = 0x4;"
+    )
