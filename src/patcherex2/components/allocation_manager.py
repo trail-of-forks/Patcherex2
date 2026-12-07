@@ -8,7 +8,6 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Protocol,
-    TypeVar,
     cast,
     final,
     override,
@@ -50,7 +49,7 @@ class Block(PatcherexModel):
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__} addr={hex(self.addr)} size={hex(self.size)} is_free={self.is_free}>"
 
-    def coalesce(self, other: Block) -> bool:
+    def coalesce[BlockT: Block](self, other: Block) -> bool:
         if self.is_free and other.is_free and self.addr + self.size == other.addr:
             self.size += other.size
             return True
@@ -135,7 +134,7 @@ class MappedBlock(Block):
             r += f" load_mem_addr={hex(self.load_mem_addr)}"
         return r + ">"
 
-    def coalesce(self, other: Block) -> bool:
+    def coalesce[BlockT: Block](self, other: Block) -> bool:
         if not isinstance(other, MappedBlock):
             return False
         if (
@@ -175,9 +174,6 @@ class Allocator(Protocol):
         ...
 
 
-BlockT = TypeVar("BlockT", bound=Block)
-
-
 @final
 class BlockStore:
     """Typed collections of blocks, partitioned by their concrete type."""
@@ -185,11 +181,13 @@ class BlockStore:
     def __init__(self) -> None:
         self._blocks: dict[type[Block], list[Block]] = {}
 
-    def __getitem__(self, block_type: type[BlockT]) -> list[BlockT]:
+    def __getitem__[BlockT: Block](self, block_type: type[BlockT]) -> list[BlockT]:
         blocks = self._blocks.setdefault(block_type, [])
         return cast(list[BlockT], blocks)
 
-    def __setitem__(self, block_type: type[BlockT], blocks: list[BlockT]) -> None:
+    def __setitem__[BlockT: Block](
+        self, block_type: type[BlockT], blocks: list[BlockT]
+    ) -> None:
         self._blocks[block_type] = cast(list[Block], blocks)
 
     def values(self) -> ValuesView[list[Block]]:
@@ -706,7 +704,7 @@ class AllocationManager:
         self.coalesce(blocks)
 
     @staticmethod
-    def coalesce(blocks: list[BlockT]) -> None:
+    def coalesce[BlockT: Block](blocks: list[BlockT]) -> None:
         index = 0
         while index + 1 < len(blocks):
             if blocks[index].coalesce(blocks[index + 1]):
