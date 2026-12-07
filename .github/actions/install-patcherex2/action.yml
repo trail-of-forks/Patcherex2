@@ -1,4 +1,8 @@
 name: "Install Patcherex2"
+inputs:
+  test-environment:
+    description: "Use uv to run tests in the project environment"
+    default: "false"
 runs:
   using: "composite"
   steps:
@@ -33,7 +37,14 @@ runs:
         wget https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.2_build/ghidra_12.1.2_PUBLIC_20260605.zip
         unzip ghidra_12.1.2_PUBLIC_20260605.zip
         echo GHIDRA_INSTALL_DIR=$PWD/ghidra_12.1.2_PUBLIC >> $GITHUB_ENV
+    - name: Set up uv for tests
+      if: inputs.test-environment == 'true'
+      shell: bash
+      run: |
+        python3 -m pip install uv==0.13.13
+        echo "NYXSTONE_LLVM_PREFIX=/usr/lib/llvm-15" >> "$GITHUB_ENV"
     - name: Install Patcherex2
+      if: inputs.test-environment != 'true'
       shell: bash
       run: |
         python3 -m pip install --upgrade pip

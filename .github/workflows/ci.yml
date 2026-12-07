@@ -37,12 +37,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Install Patcherex2
+      - name: Set up test environment
         uses: ./.github/actions/install-patcherex2
-      - name: Install Packages
-        run: python3 -m pip install --upgrade pytest
+        with:
+          test-environment: "true"
       - name: Run pytest
-        run: python3 -m pytest
+        run: uv run --group test --all-extras python -m pytest
 
   private-test:
     if: github.repository == 'purseclab/Patcherex2' && github.event_name != 'pull_request'
@@ -50,10 +50,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Install Patcherex2
+      - name: Set up test environment
         uses: ./.github/actions/install-patcherex2
-      - name: Install Packages
-        run: python3 -m pip install --upgrade pytest
+        with:
+          test-environment: "true"
       - name: Checkout Private Tests
         uses: actions/checkout@v6
         with:
@@ -62,4 +62,4 @@ jobs:
           path: private
       - name: Run pytest for Private Tests
         working-directory: ./private
-        run: python3 -m pytest -q --no-summary
+        run: uv run --project "$GITHUB_WORKSPACE" --group test --all-extras python -m pytest -q --no-summary

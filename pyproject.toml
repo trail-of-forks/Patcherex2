@@ -23,6 +23,9 @@ ida = ["headless-ida"]
 nyxstone = ["nyxstone==0.1.9"]
 all = ["patcherex2[ghidra,ida,nyxstone]"]
 
+[dependency-groups]
+test = ["pytest==9.2.0"]
+
 [project.urls]
 "Homepage" = "https://github.com/purseclab/Patcherex2"
 "Source" = "https://github.com/purseclab/Patcherex2"
