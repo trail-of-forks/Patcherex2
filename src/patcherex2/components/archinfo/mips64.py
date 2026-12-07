@@ -8,7 +8,6 @@ class Mips64Info(ArchInfo):
         "ei_data": "ELFDATA2MSB",
     }
     nop_bytes = b"\x00\x00\x00\x00"
-    nop_size = 4
     jmp_asm = "j {dst}"
     # NOTE: keystone will aldays add nop for branch delay slot, so include it in size
     jmp_size = 8
@@ -22,7 +21,7 @@ class Mips64Info(ArchInfo):
     def is_jump_reachable(source_addr: int, target_addr: int) -> bool:
         return ((source_addr + 4) & ~0x0FFFFFFF) == (target_addr & ~0x0FFFFFFF)
 
-    pc_reg_names = ["pc"]
+    pc_reg_names = frozenset({"pc"})
     save_context_asm = """
     sub $sp, $sp, -248
     sd $ra, 240($sp)

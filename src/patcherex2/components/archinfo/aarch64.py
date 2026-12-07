@@ -1,14 +1,13 @@
-from .base import ArchInfo
+from patcherex2.components.archinfo.base import CArchInfo
 
 
-class Aarch64Info(ArchInfo):
+class Aarch64Info(CArchInfo):
     elf_arch = {
         "e_machine": "EM_AARCH64",
         "ei_class": "ELFCLASS64",
         "ei_data": "ELFDATA2LSB",
     }
     nop_bytes = b"\x1f\x20\x03\xd5"
-    nop_size = 4
     jmp_asm = "b {dst}"
     jmp_size = 4
     jmp_max_distance = 0x07FFFFFC
@@ -17,7 +16,7 @@ class Aarch64Info(ArchInfo):
     is_variable_length_isa = False
     instr_size = 4
     call_asm = "bl {dst}"
-    pc_reg_names = ["pc", "ip"]
+    pc_reg_names = frozenset({"pc", "ip"})
     save_context_asm = """
         sub sp, sp, #0x1f0
         stp x0, x1, [sp, #0x0]
@@ -58,8 +57,17 @@ class Aarch64Info(ArchInfo):
     """
 
     cc = {
-        "Linux": ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"],
-        "LinuxPreserveNone": [
+        "Linux": (
+            "x0",
+            "x1",
+            "x2",
+            "x3",
+            "x4",
+            "x5",
+            "x6",
+            "x7",
+        ),
+        "LinuxPreserveNone": (
             "x20",
             "x21",
             "x22",
@@ -83,48 +91,53 @@ class Aarch64Info(ArchInfo):
             "x13",
             "x14",
             "x9",
-        ],
+        ),
     }
     callee_saved = {
-        "Linux": [
-            "x19",
-            "x20",
-            "x21",
-            "x22",
-            "x23",
-            "x24",
-            "x25",
-            "x26",
-            "x27",
-            "x28",
-            "x29",
-            "x30",
-        ]
+        "Linux": frozenset(
+            {
+                "x19",
+                "x20",
+                "x21",
+                "x22",
+                "x23",
+                "x24",
+                "x25",
+                "x26",
+                "x27",
+                "x28",
+                "x29",
+                "x30",
+            }
+        )
     }
-    cc_float = {"Linux": ["v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7"]}
+    cc_float = {
+        "Linux": (
+            "v0",
+            "v1",
+            "v2",
+            "v3",
+            "v4",
+            "v5",
+            "v6",
+            "v7",
+        )
+    }
     callee_saved_float = {
-        "Linux": ["v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15"]
+        "Linux": frozenset({"v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15"})
     }
 
     float_types = {32: "float", 64: "double", 128: "long double"}
 
-    @property
-    def regs(self):
-        return list(self.subregisters.keys())
-
-    @property
-    def regs_float(self):
-        return list(self.subregisters_float.keys())
-
-    subregisters = {f"x{i}": {64: [f"x{i}"], 32: [f"w{i}"]} for i in range(30 + 1)}
+    subregisters = {f"x{i}": {64: (f"x{i}",), 32: (f"w{i}",)} for i in range(30 + 1)}
 
     subregisters_float = {
         f"v{i}": {
-            128: [f"v{i}"],
-            64: [f"d{i}"],
-            32: [f"s{i}"],
-            16: [f"h{i}"],
-            8: [f"b{i}"],
+            128: (f"v{i}",),
+            64: (f"d{i}",),
+            32: (f"s{i}",),
+            16: (f"h{i}",),
+            8: (f"b{i}",),
         }
         for i in range(30 + 1)
     }
