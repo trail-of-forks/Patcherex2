@@ -109,10 +109,10 @@ class PyGhidraApi:
                     loader = loader.language(language)
 
                 # Java modules are loaded by JPype after JVM startup, with no Python source.
-                from ghidra.program.flatapi import (  # ty: ignore[unresolved-import]
+                from ghidra.program.flatapi import (  # ty: ignore[import-not-found]
                     FlatProgramAPI,
                 )
-                from ghidra.program.model.block import (  # ty: ignore[unresolved-import]
+                from ghidra.program.model.block import (  # ty: ignore[import-not-found]
                     BasicBlockModel,
                 )
 
