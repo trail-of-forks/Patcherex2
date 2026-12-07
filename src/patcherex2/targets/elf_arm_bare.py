@@ -23,6 +23,7 @@ class RamBlock(MemoryBlock):
 
 
 class CustomAllocationManager(AllocationManager):
+    @override
     def _create_new_mapped_block(
         self,
         size: int,
@@ -33,7 +34,7 @@ class CustomAllocationManager(AllocationManager):
         address_validator: Callable[[int], bool] | None = None,
     ) -> bool:
         file_block = next(
-            (block for block in self.blocks[FileBlock] if block.size == -1),
+            (block for block in self.pool(FileBlock) if block.size == -1),
             None,
         )
         if file_block is None:
@@ -42,7 +43,7 @@ class CustomAllocationManager(AllocationManager):
         file_addr = file_block.addr
         page_align = self.p.binfmt_tool.page_alignment()
         flash_block = next(
-            (block for block in self.blocks[FlashBlock] if block.size == -1),
+            (block for block in self.pool(FlashBlock) if block.size == -1),
             None,
         )
         if flash_block is None:
@@ -51,7 +52,7 @@ class CustomAllocationManager(AllocationManager):
 
         if flag == MemoryFlag.RW:
             ram_block = next(
-                (block for block in self.blocks[RamBlock] if block.size == -1),
+                (block for block in self.pool(RamBlock) if block.size == -1),
                 None,
             )
             if ram_block is None:
