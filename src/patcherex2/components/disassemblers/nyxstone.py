@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from typing import final, override
+
 import nyxstone
 
-from .disassembler import Disassembler
+from .disassembler import Disassembler, Instruction
 
 
+@final
 class Nyxstone(Disassembler):
     def __init__(self, target_triple: str, cpu: str = "", features: str = ""):
         self.target_triple = target_triple
@@ -12,7 +15,8 @@ class Nyxstone(Disassembler):
         self.features = features
         self.ns = nyxstone.Nyxstone(target_triple, cpu, features)
 
-    def disassemble(self, input: bytes, base=0, **kwargs) -> list[dict[str, int | str]]:
+    @override
+    def disassemble(self, input: bytes, base: int = 0, **kwargs) -> list[Instruction]:
         ns_insns = self.ns.disassemble_to_instructions(bytearray(input), base)
         result = []
         for insn in ns_insns:
@@ -33,13 +37,13 @@ class Nyxstone(Disassembler):
                     except ValueError:
                         pass
             result.append(
-                {
-                    "address": insn.address,
-                    "size": len(insn.bytes),
-                    "mnemonic": insn.assembly.split(" ")[0],
-                    "op_str": insn.assembly.split(" ", 1)[1]
+                Instruction(
+                    address=insn.address,
+                    size=len(insn.bytes),
+                    mnemonic=insn.assembly.split(" ")[0],
+                    op_str=insn.assembly.split(" ", 1)[1]
                     if " " in insn.assembly
                     else "",
-                }
+                )
             )
         return result

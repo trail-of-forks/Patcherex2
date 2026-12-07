@@ -79,7 +79,7 @@ class Utils:
         if not moved_instrs:
             return
         actual = tuple(
-            self.p.disassembler.to_asm_string(disasm).strip()
+            str(disasm).strip()
             for disasm in self.p.disassembler.disassemble(
                 relocated,
                 mem_addr,
@@ -328,7 +328,7 @@ class Utils:
                     is_thumb=self.p.binary_analyzer.is_thumb(addr),
                 )
                 return (
-                    "\n".join([self.p.disassembler.to_asm_string(d) for d in disasms]),
+                    "\n".join([str(d) for d in disasms]),
                     insn_addr - addr,
                 )
             if insn_addr == basic_block["end"]:
@@ -385,20 +385,19 @@ class Utils:
             insn_bytes, addr, is_thumb=is_thumb
         )[0]
         # if instruction use PC as a base register, it's not movable
-        tokens = re.split(r"\s|,|\[|\]", disassembled["op_str"])
+        tokens = re.split(r"\s|,|\[|\]", disassembled.op_str)
         tokens = list(filter(None, tokens))
         if list(set(self.p.archinfo.pc_reg_names) & set(tokens)):
             return False
         # TODO: this assumes that keystone always gives abs addr when disassembling, but it might not be true
-        disassembled = self.p.disassembler.to_asm_string(disassembled)
+        assembly = str(disassembled)
         for test_addr in [addr - 0x10000, addr + 0x10000]:
             re_assembled = self.p.assembler.assemble(
-                disassembled, test_addr, is_thumb=is_thumb
+                assembly, test_addr, is_thumb=is_thumb
             )
             re_disassembled = self.p.disassembler.disassemble(
                 re_assembled, test_addr, is_thumb=is_thumb
             )[0]
-            re_disassembled = self.p.disassembler.to_asm_string(re_disassembled)
-            if re_disassembled != disassembled:
+            if str(re_disassembled) != assembly:
                 return False
         return True
