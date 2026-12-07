@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+import re
 import subprocess
 import tempfile
 
@@ -27,6 +28,15 @@ class UnsupportedRelocationError(RuntimeError):
 
 class Compiler:
     _NON_PREEMPTIBLE_SOURCE_HEADER = "#pragma GCC visibility push(hidden)\n"
+
+    @staticmethod
+    def _linker_symbol_assignments(symbols: dict[str, int]) -> str:
+        """Emit unquoted symbol assignments, excluding the linker's location counter."""
+        return "".join(
+            f"{name} = {addr:#x};"
+            for name, addr in symbols.items()
+            if name != "." and re.fullmatch(r"[A-Za-z_.$][A-Za-z0-9_.$]*", name)
+        )
 
     def __init__(self, p) -> None:
         self.p = p
@@ -226,9 +236,7 @@ class Compiler:
                         if section.name.startswith(".rodata")
                     ]
                 )
-            linker_script_symbols = "".join(
-                f"{name} = {hex(addr)};" for name, addr in _symbols.items()
-            )
+            linker_script_symbols = self._linker_symbol_assignments(_symbols)
 
             linker_script = f"SECTIONS {{ .patcherex2 : SUBALIGN(0) {{ . = {hex(base)}; *(.text) {linker_script_rodata_sections} {linker_script_symbols} }} }}"
             with open(os.path.join(td, "linker.ld"), "w") as f:
