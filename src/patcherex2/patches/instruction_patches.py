@@ -5,7 +5,7 @@ Contains patches that modify the binary at the instruction level.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -74,9 +74,9 @@ class ModifyInstructionPatch(Patch):
 
 
 def convert_to_subregisters(
-    cc: list[str],
-    subregisters: dict[str, dict[int, list[str]]],
-    regs_sort: list[str | tuple[str, int] | tuple[str, str]],
+    cc: Sequence[str],
+    subregisters: Mapping[str, Mapping[int, Sequence[str]]],
+    regs_sort: Sequence[str | tuple[str, int] | tuple[str, str]],
     type_converter: Callable[[int], str],
 ) -> list[tuple[str, str]]:
     regs = [r if isinstance(r, str) else r[0] for r in regs_sort]
@@ -287,7 +287,7 @@ class InsertInstructionPatch(Patch):
             extra_saved_out, subregister_table, c_regs_sort, uint_converter
         )
 
-        calling_convention_float: list[str] = p.archinfo.cc_float["Linux"]
+        calling_convention_float: tuple[str, ...] = p.archinfo.cc_float["Linux"]
         extra_saved_float = set(p.archinfo.regs_float)
         extra_saved_float = (
             extra_saved_float

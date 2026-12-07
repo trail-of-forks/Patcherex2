@@ -8,7 +8,6 @@ class S390xInfo(ArchInfo):
         "ei_data": "ELFDATA2MSB",
     }
     nop_bytes = b"\x07\x00"
-    nop_size = 2
     jmp_asm = "jg {dst}"
     jmp_size = 6
     jmp_max_distance = 0xFFFFFFF0
@@ -17,7 +16,7 @@ class S390xInfo(ArchInfo):
     is_variable_length_isa = True
     instr_size = -1  # variable length
     call_asm = "brasl %r14, {dst}"
-    pc_reg_names = []
+    pc_reg_names = frozenset()
     save_context_asm = """
     stmg %r6,%r15,48(%r15)
     aghi %r15,-160

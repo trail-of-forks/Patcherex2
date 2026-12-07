@@ -8,7 +8,6 @@ class Riscv32Info(ArchInfo):
         "ei_data": "ELFDATA2LSB",
     }
     nop_bytes = b"\x13\x00\x00\x00"
-    nop_size = 4
     jmp_asm = "tail {dst}"  # pseudo-instruction
     jmp_size = 8
     jmp_max_distance = 0x7FFFF000
@@ -17,6 +16,6 @@ class Riscv32Info(ArchInfo):
     is_variable_length_isa = True
     instr_size = -1  # variable length
     call_asm = "call {dst}"  # pseudo-instruction
-    pc_reg_names = ["pc", "ra"]
+    pc_reg_names = frozenset({"pc", "ra"})
     save_context_asm = ""  # TODO
     restore_context_asm = ""  # TODO

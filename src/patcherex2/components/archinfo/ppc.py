@@ -8,7 +8,6 @@ class PpcInfo(ArchInfo):
         "ei_data": "ELFDATA2MSB",
     }
     nop_bytes = b"\x60\x00\x00\x00"
-    nop_size = 4
     jmp_asm = "b {dst}"
     jmp_size = 4
     jmp_max_distance = 0x01FFFFFC
@@ -17,7 +16,7 @@ class PpcInfo(ArchInfo):
     is_variable_length_isa = False
     instr_size = 4
     call_asm = "bl {dst}"
-    pc_reg_names = []
+    pc_reg_names = frozenset()
     save_context_asm = """
     stwu r1, -0x80(r1)
     stmw r3, 0x8(r1)
