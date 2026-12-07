@@ -25,6 +25,11 @@ Patcherex2 requires Python 3.13 or newer and is available on PyPI. Alternatively
 ```bash
 pip install patcherex2
 ```
+
+For the Nyxstone assembler and disassembler, install `patcherex2[nyxstone]`.
+Building the extra requires LLVM development files. Set `NYXSTONE_LLVM_PREFIX`
+to your LLVM installation directory if `llvm-config` is outside your PATH.
+
 <details>
 <summary>Install from latest commit</summary>
 

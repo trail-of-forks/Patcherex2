@@ -6,7 +6,8 @@ import subprocess
 import tempfile
 from typing import final, override
 
-from ..assets.assets import Assets
+from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER
+
 from .assembler import Assembler
 
 logger = logging.getLogger(__name__)
@@ -16,7 +17,7 @@ logger = logging.getLogger(__name__)
 class Bcc(Assembler):
     def __init__(self, p) -> None:
         super().__init__(p)
-        self.assets_path = Assets("bcc").path
+        self.assets_path = DEFAULT_ASSET_RESOLVER.resolve("bcc")
 
     @override
     def _assemble(self, code: str, base: int = 0, **kwargs) -> bytes:

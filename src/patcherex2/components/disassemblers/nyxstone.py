@@ -2,14 +2,22 @@ from __future__ import annotations
 
 from typing import final, override
 
-import nyxstone
-
 from .disassembler import Disassembler, Instruction
 
 
 @final
 class Nyxstone(Disassembler):
     def __init__(self, target_triple: str, cpu: str = "", features: str = ""):
+        try:
+            import nyxstone
+        except ModuleNotFoundError as error:
+            if error.name != "nyxstone":
+                raise
+            raise ModuleNotFoundError(
+                "Install 'patcherex2[nyxstone]' to use the Nyxstone backend.",
+                name="nyxstone",
+            ) from error
+
         self.target_triple = target_triple
         self.cpu = cpu
         self.features = features
