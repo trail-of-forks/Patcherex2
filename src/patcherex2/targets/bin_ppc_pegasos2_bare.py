@@ -8,6 +8,7 @@ first 0x100 bytes are the interrupt vector table
 from __future__ import annotations
 
 import logging
+from typing import override
 
 from ..components.allocation_managers.allocation_manager import (
     AllocationManager,
@@ -50,6 +51,7 @@ class BarePpcBinary(Binary):
             )
         self._init_memory_analysis()
 
+    @override
     def _init_memory_analysis(self) -> None:
         self.p.allocation_manager.add_block(
             MappedBlock(
@@ -65,9 +67,11 @@ class BarePpcBinary(Binary):
             MemoryBlock(self.load_base + self.file_size, -1)
         )
 
+    @override
     def page_alignment(self) -> int:
         return 4
 
+    @override
     def update_binary_content(self, offset: int, new_content: bytes) -> None:
         end = offset + len(new_content)
         if end > self.max_size:
@@ -77,6 +81,7 @@ class BarePpcBinary(Binary):
             )
         super().update_binary_content(offset, new_content)
 
+    @override
     def append_to_binary_content(self, new_content: bytes) -> None:
         end = self.file_size + len(new_content)
         if end > self.max_size:

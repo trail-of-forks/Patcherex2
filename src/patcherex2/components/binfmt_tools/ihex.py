@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import logging
+from typing import override
 
 import intelhex
 
@@ -17,16 +18,20 @@ class IHex(BinFmtTool):
         self.file_size = self._ihex.maxaddr() + 1
         self.file_updates = []
 
+    @override
     def _init_memory_analysis(self) -> None:
         pass
 
+    @override
     def finalize(self) -> None:
         pass
 
+    @override
     def mem_addr_to_file_offset(self, addr: int) -> int:
         # IHex updates use logical addresses, not text-file byte offsets.
         return addr
 
+    @override
     def save_binary(self, filename: str | None = None) -> None:
         for update in self.file_updates:
             self._ihex.puts(update["offset"], update["content"])
@@ -50,12 +55,14 @@ class IHex(BinFmtTool):
         with open(filename, "w") as f:
             f.write(final)
 
+    @override
     def update_binary_content(self, offset: int, new_content: bytes) -> None:
         logger.debug(
             f"Updating offset {hex(offset)} with content ({len(new_content)} bytes) {new_content.hex()}"
         )
         self._record_file_update(offset, new_content)
 
+    @override
     def get_binary_content(self, offset: int, size: int) -> bytes:
         read_size = self._read_size(offset, size)
         if read_size == 0:
@@ -63,5 +70,6 @@ class IHex(BinFmtTool):
         original_content = bytes(self._ihex.tobinarray(start=offset, size=read_size))
         return self._overlay_file_updates(offset, original_content)
 
+    @override
     def append_to_binary_content(self, new_content: bytes) -> None:
         self.update_binary_content(self.file_size, new_content)

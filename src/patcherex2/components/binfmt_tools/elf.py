@@ -5,6 +5,7 @@ import logging
 import os
 import struct
 from itertools import pairwise
+from typing import override
 
 from elftools.construct.lib import Container
 from elftools.elf.constants import P_FLAGS, SH_FLAGS
@@ -96,10 +97,12 @@ class ELF(BinFmtTool):
         self._pending_dyn_relocs: list[tuple[int, int, int]] = []
         self._init_memory_analysis()
 
+    @override
     def page_alignment(self) -> int:
         # max p_align so new blocks satisfy every existing segment
         return max((segment["p_align"] for segment in self._segments), default=0x1000)
 
+    @override
     def minimum_memory_address_for_new_segment(self, file_offset: int) -> int | None:
         load_offsets = [
             segment["p_vaddr"] - segment["p_offset"]
@@ -141,9 +144,11 @@ class ELF(BinFmtTool):
         return self._elf.little_endian
 
     @property
+    @override
     def is_position_independent(self) -> bool:
         return self._elf.header.e_type == "ET_DYN"
 
+    @override
     def mem_addr_to_file_offset(self, addr: int) -> int:
         for segment in self._segments:
             if segment["p_type"] != "PT_LOAD":
@@ -320,6 +325,7 @@ class ELF(BinFmtTool):
         block = MemoryBlock(addr, -1)
         self.p.allocation_manager.add_block(block)
 
+    @override
     def _init_memory_analysis(self) -> None:
         self._find_space_between_sections()
         self._find_space_between_segments()
@@ -451,6 +457,7 @@ class ELF(BinFmtTool):
             f".rel{'a' if is_rela else ''}.dyn moved to {hex(new_block.mem_addr)} size {len(combined)}"
         )
 
+    @override
     def finalize(self) -> None:
         self._emit_dynamic_relocations()
         self.p.allocation_manager.finalize()
@@ -648,6 +655,7 @@ class ELF(BinFmtTool):
             new_ehdr = self._elf.structs.Elf_Ehdr.build(ehdr)
             self.p.binfmt_tool.update_binary_content(0, new_ehdr)
 
+    @override
     def save_binary(self, filename: str | None = None) -> None:
         # bytearray for in-place edits (was O(N²) bytes-rebuild per update)
         content = bytearray(self.updated_binary_content.ljust(self.file_size, b"\x00"))
@@ -665,12 +673,14 @@ class ELF(BinFmtTool):
             f.write(self.updated_binary_content)
         os.chmod(filename, 0o755)
 
+    @override
     def update_binary_content(self, offset: int, new_content: bytes) -> None:
         logger.debug(
             f"Updating offset {hex(offset)} with content ({len(new_content)} bytes) {new_content.hex()}"
         )
         self._record_file_update(offset, new_content)
 
+    @override
     def get_binary_content(self, offset: int, size: int) -> bytes:
         read_size = self._read_size(offset, size)
         original_content = self.original_binary_content[
@@ -678,5 +688,6 @@ class ELF(BinFmtTool):
         ].ljust(read_size, b"\x00")
         return self._overlay_file_updates(offset, original_content)
 
+    @override
     def append_to_binary_content(self, new_content: bytes) -> None:
         self.update_binary_content(self.file_size, new_content)

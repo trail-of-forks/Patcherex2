@@ -1,3 +1,5 @@
+from typing import override
+
 from elftools.construct.lib import Container
 
 from ..components.allocation_managers.allocation_manager import (
@@ -9,6 +11,7 @@ from .elf_arm_linux import ElfArmLinux
 
 
 class CustomElf(ELF):
+    @override
     def _init_memory_analysis(self):
         """
         Information from NXP's MCUXpresso IDE:
@@ -60,6 +63,7 @@ class CustomElf(ELF):
         block = MemoryBlock(highest_flash_addr, -1)
         self.p.allocation_manager.add_block(block)
 
+    @override
     def finalize(self):
         self.p.allocation_manager.finalize()
         if len(self.p.allocation_manager.new_mapped_blocks) == 0:

@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from typing import override
 
 from elftools.construct.lib import Container
 
@@ -114,6 +115,7 @@ class CustomElf(ELF):
 
         super().__init__(p, binary_path)
 
+    @override
     def _init_memory_analysis(self):
         highest_flash_addr = self.flash_start
         highest_ram_addr = self.ram_start
@@ -146,6 +148,7 @@ class CustomElf(ELF):
         block = FlashBlock(highest_flash_addr, -1)
         self.p.allocation_manager.add_block(block)
 
+    @override
     def finalize(self):
         self.p.allocation_manager.finalize()
         if len(self.p.allocation_manager.new_mapped_blocks) == 0:

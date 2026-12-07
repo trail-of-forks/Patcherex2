@@ -1,9 +1,14 @@
 import logging
+from abc import ABC, abstractmethod
 
 logger = logging.getLogger(__name__)
 
 
-class BinFmtTool:
+class BinFmtTool(ABC):
+    """Stage edits and write the patched image in its target format."""
+
+    file_size: int
+
     def __init__(self, p, binary_path: str) -> None:
         self.p = p
         self.binary_path = binary_path
@@ -108,17 +113,29 @@ class BinFmtTool:
     def mem_addr_to_file_offset(self, addr: int) -> int:
         return self.p.binary_analyzer.mem_addr_to_file_offset(addr)
 
+    @abstractmethod
     def _init_memory_analysis(self) -> None:
-        raise NotImplementedError()
+        """Register the memory blocks available for allocation."""
 
-    def save_binary(self, filename=None) -> None:
-        raise NotImplementedError()
+    @abstractmethod
+    def finalize(self) -> None:
+        """Apply format-specific updates after all patches have run."""
 
+    @abstractmethod
+    def save_binary(self, filename: str | None = None) -> None:
+        """Write the patched image, defaulting to the input path plus .patched."""
+
+    @abstractmethod
     def update_binary_content(self, offset: int, new_content: bytes) -> None:
-        raise NotImplementedError()
+        """Stage bytes at the given image offset."""
 
+    @abstractmethod
+    def get_binary_content(self, offset: int, size: int) -> bytes:
+        """Read up to size bytes at the given image offset, including staged edits."""
+
+    @abstractmethod
     def append_to_binary_content(self, new_content: bytes) -> None:
-        raise NotImplementedError()
+        """Append bytes to the staged image."""
 
     def page_alignment(self) -> int:
         # ELF overrides with max segment p_align
