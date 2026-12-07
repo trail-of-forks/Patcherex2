@@ -104,9 +104,7 @@ def get_assembler(self, assembler, **kwargs):
 You can configure the assembler options like this:
 
 ```python
-p = Patcherex(
-    "/path/to/binary", components_opts={"assembler": {"arch": "x86", "mode": "64"}}
-)
+p = Patcherex("/path/to/binary", components_opts={"assembler": {"arch": "x86", "mode": "64"}})
 ```
 
 This will create the `SomeAssembler` instance with the provided keyword arguments:
