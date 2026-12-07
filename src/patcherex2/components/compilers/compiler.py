@@ -14,6 +14,7 @@ from elftools.elf import enums
 from elftools.elf.elffile import ELFFile
 
 from patcherex2.components.binary_analyzer import symbol_addresses
+from patcherex2.components.command_runner import DEFAULT_COMMAND_RUNNER, CommandRunner
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +50,11 @@ class Compiler(ABC):
         )
 
     @abstractmethod
-    def __init__(self, p) -> None:
+    def __init__(
+        self, p, *, command_runner: CommandRunner = DEFAULT_COMMAND_RUNNER
+    ) -> None:
         self.p = p
+        self.command_runner = command_runner
         # preserve_none is a special attribute flag to allow us to control more registers as input to a C function
         self.preserve_none = False
         self._object_cache: dict[tuple[str, tuple[str, ...], str, str], bytes] = {}
@@ -210,7 +214,7 @@ class Compiler(ABC):
                 with open(source_path, "w") as f:
                     f.write(code)
                 try:
-                    subprocess.run(
+                    self.command_runner.run(
                         [
                             self._compiler,
                             *compiler_flags,
@@ -219,8 +223,6 @@ class Compiler(ABC):
                             "-o",
                             object_path,
                         ],
-                        check=True,
-                        capture_output=True,
                     )
                 except subprocess.CalledProcessError as e:
                     logger.error(e.stderr.decode("utf-8"))
@@ -270,7 +272,7 @@ class Compiler(ABC):
                     "-o",
                     os.path.join(td, "obj_linked.o"),
                 ]
-                subprocess.run(args, check=True, capture_output=True)
+                self.command_runner.run(args)
             except subprocess.CalledProcessError as e:
                 logger.error(e.stderr.decode("utf-8"))
                 raise

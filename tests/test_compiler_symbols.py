@@ -1,5 +1,6 @@
 import os
 import subprocess
+from collections.abc import Sequence
 from types import SimpleNamespace
 
 import pytest
@@ -8,6 +9,8 @@ from patcherex2.components.binary_analyzer import BinaryAnalyzer
 from patcherex2.components.binary_analyzer.angr import AngrAnalyzer
 from patcherex2.components.binary_analyzer.ida import IDAAnalyzer
 from patcherex2.components.binary_analyzer.symbol import ExternalSymbol, MappedSymbol
+from patcherex2.components.command_runner import DEFAULT_COMMAND_RUNNER
+from patcherex2.components.compilers.clang import Clang
 from patcherex2.components.compilers.compiler import UndefinedSymbolError
 from patcherex2.targets import ElfAmd64Linux
 
@@ -20,7 +23,9 @@ EXTERN_DATA_CODE = (
 )
 
 
-def make_compiler(symbols=None, binary_analyzer=None):
+def make_compiler(
+    symbols=None, binary_analyzer=None, *, command_runner=DEFAULT_COMMAND_RUNNER
+):
     patcherex = SimpleNamespace(
         symbols={} if symbols is None else symbols,
         binary_analyzer=(
@@ -32,7 +37,11 @@ def make_compiler(symbols=None, binary_analyzer=None):
     )
     patcherex.target = ElfAmd64Linux(patcherex, BINARY)
     patcherex.archinfo = patcherex.target.get_archinfo(None)
-    return patcherex.target.get_compiler(None)
+    return Clang(
+        patcherex,
+        compiler_flags=["-target", "x86_64-linux-gnu"],
+        command_runner=command_runner,
+    )
 
 
 def test_angr_exports_object_symbols():
@@ -161,7 +170,7 @@ def test_compile_accepts_defined_extern_data():
     assert compiled
 
 
-def test_compile_caches_object_but_relinks_for_each_base(monkeypatch):
+def test_compile_caches_object_but_relinks_for_each_base():
     symbol_calls = 0
 
     def get_all_symbols():
@@ -169,23 +178,23 @@ def test_compile_caches_object_but_relinks_for_each_base(monkeypatch):
         symbol_calls += 1
         return {}
 
+    compile_calls = 0
+    link_calls = 0
+
+    class RecordingRunner:
+        def run(self, args: Sequence[str], /) -> subprocess.CompletedProcess[bytes]:
+            nonlocal compile_calls, link_calls
+            if "-c" in args:
+                compile_calls += 1
+            elif args[0] == compiler._linker:
+                link_calls += 1
+            return DEFAULT_COMMAND_RUNNER.run(args)
+
     compiler = make_compiler(
         {"external": 0x400000},
         binary_analyzer=SimpleNamespace(get_all_symbols=get_all_symbols),
+        command_runner=RecordingRunner(),
     )
-    compile_calls = 0
-    link_calls = 0
-    original_run = subprocess.run
-
-    def recording_run(args, **kwargs):
-        nonlocal compile_calls, link_calls
-        if "-c" in args:
-            compile_calls += 1
-        elif args[0] == compiler._linker:
-            link_calls += 1
-        return original_run(args, **kwargs)
-
-    monkeypatch.setattr(subprocess, "run", recording_run)
     code = "extern int external(void); int f(void) { return external(); }"
 
     first = compiler.compile(code, base=0x1000)
