@@ -206,11 +206,11 @@ class TestCompiledObjectArch:
         instructions = patcherex.disassembler.disassemble(compiled)
 
         assert any(
-            instruction["mnemonic"] == "lea"
-            and "[rip + " in instruction["op_str"]
-            and instruction["address"]
-            + instruction["size"]
-            + int(instruction["op_str"].rsplit("+ ", 1)[1].rstrip("]"), 16)
+            instruction.mnemonic == "lea"
+            and "[rip + " in instruction.op_str
+            and instruction.address
+            + instruction.size
+            + int(instruction.op_str.rsplit("+ ", 1)[1].rstrip("]"), 16)
             == 0x2007
             for instruction in instructions
         )
@@ -238,7 +238,7 @@ class TestCompiledObjectArch:
         compiled = patcherex.target.get_compiler(None).compile(EXTERN_DATA_CODE)
         instructions = patcherex.disassembler.disassemble(compiled)
 
-        assert any("0x404100" in instruction["op_str"] for instruction in instructions)
+        assert any("0x404100" in instruction.op_str for instruction in instructions)
 
     @pytest.mark.parametrize("target_cls", [ElfAmd64Linux, ElfAmd64LinuxRecomp])
     def test_fixed_rejects_forced_pic(self, target_cls):

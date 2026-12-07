@@ -230,9 +230,7 @@ def test_relocated_branch_is_rejected_when_assembler_wraps_target():
     utils = Utils(patcher, "unused")
     source_addr = 0x10000
     original = patcher.assembler.assemble("b.eq 0x20000", source_addr)
-    moved_instrs = patcher.disassembler.to_asm_string(
-        patcher.disassembler.disassemble(original, source_addr)[0]
-    )
+    moved_instrs = str(patcher.disassembler.disassemble(original, source_addr)[0])
     relocated_addr = 0x80000000
     relocated = patcher.assembler.assemble(moved_instrs, relocated_addr)
 

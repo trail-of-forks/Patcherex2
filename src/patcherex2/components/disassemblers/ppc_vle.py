@@ -5,21 +5,22 @@ import os
 import re
 import subprocess
 import tempfile
+from typing import final, override
 
 from ..assets.assets import Assets
-from .disassembler import Disassembler
+from .disassembler import Disassembler, Instruction
 
 logger = logging.getLogger(__name__)
 
 
+@final
 class PpcVle(Disassembler):
     def __init__(self, p) -> None:
         self.p = p
         self.assets_path = Assets("ppc_vle").path
 
-    def disassemble(self, input: bytes, base=0, **kwargs) -> list[dict[str, str | int]]:
-        if isinstance(input, str):
-            input = bytes(map(ord, input))
+    @override
+    def disassemble(self, input: bytes, base: int = 0, **kwargs) -> list[Instruction]:
         with tempfile.TemporaryDirectory() as td:
             with open(os.path.join(td, "code.bin"), "wb") as f:
                 f.write(input)
@@ -55,13 +56,13 @@ class PpcVle(Disassembler):
             if m:
                 instr = m.groupdict()
                 result.append(
-                    {
-                        "address": int(instr["address"], 16),
-                        "size": len(bytes.fromhex(instr["bytes"])),
-                        "mnemonic": re.sub(r"\s+", "", instr["mnemonic"]),
-                        "op_str": re.sub(
+                    Instruction(
+                        address=int(instr["address"], 16),
+                        size=len(bytes.fromhex(instr["bytes"])),
+                        mnemonic=re.sub(r"\s+", "", instr["mnemonic"]),
+                        op_str=re.sub(
                             r"\s+", "", instr["op_str"].split(";")[0]
                         ).replace(",", ", "),
-                    }
+                    )
                 )
         return result

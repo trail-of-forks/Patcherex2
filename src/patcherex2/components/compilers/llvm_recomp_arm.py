@@ -49,51 +49,43 @@ class LLVMRecompArm(LLVMRecomp):
         for instr in disasm:
             if (
                 is_thumb
-                and instr["mnemonic"] == "bl"
-                and int(instr["op_str"][1:], 0) in symbols.values()
+                and instr.mnemonic == "bl"
+                and int(instr.op_str[1:], 0) in symbols.values()
             ):
-                disasm_str = (
-                    self.p.disassembler.to_asm_string(instr).replace("bl", "blx") + "\n"
-                )
+                disasm_str = str(instr).replace("bl", "blx") + "\n"
                 reassembled += self.p.assembler.assemble(
-                    disasm_str, base=instr["address"], is_thumb=is_thumb
+                    disasm_str, base=instr.address, is_thumb=is_thumb
                 )
             elif (
                 is_thumb
-                and instr["mnemonic"] == "blx"
-                and (int(instr["op_str"][1:], 0) + 1) in symbols.values()
+                and instr.mnemonic == "blx"
+                and (int(instr.op_str[1:], 0) + 1) in symbols.values()
             ):
-                disasm_str = (
-                    self.p.disassembler.to_asm_string(instr).replace("blx", "bl") + "\n"
-                )
+                disasm_str = str(instr).replace("blx", "bl") + "\n"
                 reassembled += self.p.assembler.assemble(
-                    disasm_str, base=instr["address"], is_thumb=is_thumb
+                    disasm_str, base=instr.address, is_thumb=is_thumb
                 )
             elif (
                 not is_thumb
-                and instr["mnemonic"] == "bl"
-                and (int(instr["op_str"][1:], 0) + 1) in symbols.values()
+                and instr.mnemonic == "bl"
+                and (int(instr.op_str[1:], 0) + 1) in symbols.values()
             ):
-                disasm_str = (
-                    self.p.disassembler.to_asm_string(instr).replace("bl", "blx") + "\n"
-                )
+                disasm_str = str(instr).replace("bl", "blx") + "\n"
                 reassembled += self.p.assembler.assemble(
-                    disasm_str, base=instr["address"], is_thumb=is_thumb
+                    disasm_str, base=instr.address, is_thumb=is_thumb
                 )
             elif (
                 not is_thumb
-                and instr["mnemonic"] == "blx"
-                and int(instr["op_str"][1:], 0) in symbols.values()
+                and instr.mnemonic == "blx"
+                and int(instr.op_str[1:], 0) in symbols.values()
             ):
-                disasm_str = (
-                    self.p.disassembler.to_asm_string(instr).replace("blx", "bl") + "\n"
-                )
+                disasm_str = str(instr).replace("blx", "bl") + "\n"
                 reassembled += self.p.assembler.assemble(
-                    disasm_str, base=instr["address"], is_thumb=is_thumb
+                    disasm_str, base=instr.address, is_thumb=is_thumb
                 )
             else:
                 reassembled += compiled[
-                    instr["address"] - base : instr["address"] - base + instr["size"]
+                    instr.address - base : instr.address - base + instr.size
                 ]
         compiled = reassembled + compiled[len(reassembled) :]
         if len(compiled) % 2 != 0:
