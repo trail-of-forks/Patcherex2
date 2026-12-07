@@ -1,10 +1,11 @@
+from patcherex2.components.image.elf import ElfImageBackend
+
 from ..components.allocation_managers.allocation_manager import AllocationManager
 from ..components.archinfo.mips import MipsInfo
 from ..components.assemblers.keystone import Keystone, keystone
 from ..components.binary_analyzers.angr import AngrAnalyzer
 from ..components.binary_analyzers.ghidra import GhidraAnalyzer
 from ..components.binary_analyzers.ida import IDAAnalyzer
-from ..components.binfmt_tools.elf import ELF
 from ..components.compilers.clang import Clang
 from ..components.disassemblers.capstone import Capstone, capstone
 from ..components.utils.utils import Utils
@@ -56,7 +57,7 @@ class ElfMipsLinux(Target):
     def get_binfmt_tool(self, binfmt_tool):
         binfmt_tool = binfmt_tool or "pyelftools"
         if binfmt_tool == "pyelftools":
-            return ELF(self.p, self.binary_path)
+            return ElfImageBackend(self.p, self.binary_path)
         raise NotImplementedError()
 
     def get_binary_analyzer(self, binary_analyzer, **kwargs):

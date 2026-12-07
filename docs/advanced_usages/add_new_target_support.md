@@ -25,11 +25,17 @@ A concrete target implements or inherits all eight `get_{component}` factory met
 - compiler
 - binary_analyzer (Extract extra information from the binary file)
 - allocation_manager (Find free space or allocate new space in the binary)
-- binfmt_tool (Parse and modify binary formats, such as ELF, PE, IHEX, etc.)
+- binfmt_tool (read and write the target image)
 - utils
 - archinfo (Architecture specific information, such as register names, sizes, etc.)
 
 These methods allow you to specify the appropriate implementation for each component based on the target's requirements. Patcherex2 provides multiple implementations for common components that you can choose from.
+
+For a custom image format, implement `patcherex2.components.image.ImageBackend`
+and return it from `get_binfmt_tool`. The built-in implementations are
+`ElfImageBackend` in `image.elf`, `IHexImageBackend` in `image.ihex`, and
+`RawImageBackend` in `image.raw`. The base class stages writes and appends.
+Each backend reads the staged bytes and writes the result in its own format.
 
 ##### Adding New Components
 

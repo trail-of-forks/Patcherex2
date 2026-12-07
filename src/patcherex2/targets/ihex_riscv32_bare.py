@@ -1,12 +1,13 @@
 import logging
 
+from patcherex2.components.image.ihex import IHexImageBackend
+
 from ..components.allocation_managers.allocation_manager import AllocationManager
 from ..components.archinfo.riscv32 import Riscv32Info
 from ..components.assemblers.keystone import Keystone, keystone
 from ..components.assemblers.nyxstone import Nyxstone as NyxstoneAssembler
 from ..components.binary_analyzers.angr import AngrAnalyzer
 from ..components.binary_analyzers.ida import IDAAnalyzer
-from ..components.binfmt_tools.ihex import IHex
 from ..components.compilers.clang import Clang
 from ..components.disassemblers.capstone import Capstone, capstone
 from ..components.disassemblers.nyxstone import Nyxstone as NyxstoneDisassembler
@@ -59,7 +60,7 @@ class IHexRiscv32Bare(Target):
     def get_binfmt_tool(self, binfmt_tool):
         binfmt_tool = binfmt_tool or "default"
         if binfmt_tool == "default":
-            return IHex(self.p, self.binary_path)
+            return IHexImageBackend(self.p, self.binary_path)
         raise NotImplementedError()
 
     def get_binary_analyzer(self, binary_analyzer):

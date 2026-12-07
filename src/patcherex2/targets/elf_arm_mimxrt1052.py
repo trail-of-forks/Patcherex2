@@ -2,15 +2,16 @@ from typing import override
 
 from elftools.construct.lib import Container
 
+from patcherex2.components.image.elf import ElfImageBackend
+
 from ..components.allocation_managers.allocation_manager import (
     FileBlock,
     MemoryBlock,
 )
-from ..components.binfmt_tools.elf import ELF
 from .elf_arm_linux import ElfArmLinux
 
 
-class CustomElf(ELF):
+class CustomElf(ElfImageBackend):
     @override
     def _init_memory_analysis(self):
         """

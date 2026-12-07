@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 from typing import override
 
+from patcherex2.components.image.raw import RawImageBackend
+
 from ..components.allocation_managers.allocation_manager import (
     AllocationManager,
     FileBlock,
@@ -20,7 +22,6 @@ from ..components.allocation_managers.allocation_manager import (
 from ..components.archinfo.ppc import PpcInfo
 from ..components.assemblers.keystone import Keystone, keystone
 from ..components.binary_analyzers.angr import AngrAnalyzer
-from ..components.binfmt_tools.binary import Binary
 from ..components.compilers.clang import Clang
 from ..components.disassemblers.capstone import Capstone, capstone
 from ..components.utils.utils import Utils
@@ -33,7 +34,7 @@ _DEFAULT_ENTRY = 0xFFF00100
 _DEFAULT_MAX_SIZE = 0x80000
 
 
-class BarePpcBinary(Binary):
+class BarePpcBinary(RawImageBackend):
     def __init__(
         self,
         p,

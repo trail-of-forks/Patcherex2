@@ -3,8 +3,8 @@ from elftools.construct.lib.container import Container
 from elftools.elf.constants import P_FLAGS
 
 from patcherex2.components.allocation_managers.allocation_manager import MemoryFlag
-from patcherex2.components.binfmt_tools.elf import (
-    ELF,
+from patcherex2.components.image.elf import (
+    ElfImageBackend,
     memory_flags_from_elf_segment_flags,
 )
 
@@ -26,7 +26,7 @@ def test_segment_permissions_are_preserved(elf_flags, expected):
 
 
 def test_mem_addr_to_file_offset_uses_file_backed_load_range():
-    elf = ELF.__new__(ELF)
+    elf = ElfImageBackend.__new__(ElfImageBackend)
     elf._segments = [
         Container(
             p_type="PT_LOAD",
@@ -43,7 +43,7 @@ def test_mem_addr_to_file_offset_uses_file_backed_load_range():
 
 
 def test_new_segment_preserves_minimum_load_address_offset():
-    elf = ELF.__new__(ELF)
+    elf = ElfImageBackend.__new__(ElfImageBackend)
     elf._segments = [
         Container(p_type="PT_LOAD", p_offset=0, p_vaddr=0x400000),
         Container(p_type="PT_LOAD", p_offset=0xDF8, p_vaddr=0x410DF8),
@@ -62,7 +62,7 @@ def test_program_headers_follow_required_load_order():
         Container(p_type="PT_NOTE", p_vaddr=0x40021C),
     ]
 
-    ordered = ELF._order_program_headers(segments)
+    ordered = ElfImageBackend._order_program_headers(segments)
 
     assert [segment["p_type"] for segment in ordered] == [
         "PT_PHDR",
@@ -78,6 +78,6 @@ def test_program_headers_follow_required_load_order():
 
 
 def test_contained_load_range_does_not_shrink_merged_extent():
-    assert ELF._merge_overlapping_ranges(
+    assert ElfImageBackend._merge_overlapping_ranges(
         [(0, 0x10000), (0x10000, 0x30000), (0x10000, 0x20000)]
     ) == [(0, 0x10000), (0x10000, 0x30000)]

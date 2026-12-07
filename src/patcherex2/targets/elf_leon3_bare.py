@@ -1,6 +1,8 @@
 import logging
 from typing import override
 
+from patcherex2.components.image.elf import ElfImageBackend
+
 from ..components.allocation_managers.allocation_manager import (
     AllocationManager,
     MappedBlock,
@@ -11,7 +13,6 @@ from ..components.assemblers.bcc import Bcc as BccAssembler
 from ..components.assemblers.keystone_sparc import KeystoneSparc, keystone
 from ..components.binary_analyzers.angr import AngrAnalyzer
 from ..components.binary_analyzers.ghidra import GhidraAnalyzer
-from ..components.binfmt_tools.elf import ELF
 from ..components.compilers.bcc import Bcc as BccCompiler
 from ..components.disassemblers.capstone import Capstone, capstone
 from ..components.utils.utils import Utils
@@ -20,7 +21,7 @@ from .target import Target
 logger = logging.getLogger(__name__)
 
 
-class CustomElf(ELF):
+class CustomElf(ElfImageBackend):
     @override
     def _init_memory_analysis(self):
         # remove all non-RWX segments

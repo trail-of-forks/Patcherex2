@@ -2,11 +2,12 @@ import logging
 
 import archinfo
 
+from patcherex2.components.image.ihex import IHexImageBackend
+
 from ..components.allocation_managers.allocation_manager import AllocationManager
 from ..components.archinfo.ppc_vle import PpcVleInfo
 from ..components.assemblers.ppc_vle import PpcVle as PpcVleAssembler
 from ..components.binary_analyzers.angr import AngrAnalyzer
-from ..components.binfmt_tools.ihex import IHex
 from ..components.compilers.ppc_vle import PpcVle as PpcVleCompiler
 from ..components.disassemblers.ppc_vle import PpcVle as PpcVleDisassembler
 from ..components.utils.utils import Utils
@@ -47,7 +48,7 @@ class IHexPPCBare(Target):
     def get_binfmt_tool(self, binfmt_tool):
         binfmt_tool = binfmt_tool or "default"
         if binfmt_tool == "default":
-            return IHex(self.p, self.binary_path)
+            return IHexImageBackend(self.p, self.binary_path)
         raise NotImplementedError()
 
     def get_binary_analyzer(self, binary_analyzer):

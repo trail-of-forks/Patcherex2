@@ -8,7 +8,7 @@ import pytest
 from elftools.elf.elffile import ELFFile
 
 from patcherex2 import Patcherex
-from patcherex2.components.binfmt_tools.elf import ELF, pack_rel_entry
+from patcherex2.components.image.elf import ElfImageBackend, pack_rel_entry
 
 R_X86_64_RELATIVE = 8
 
@@ -136,7 +136,7 @@ class TestEmitDynamicRelocations:
         out = str(tmp_path / "patched")
         p = Patcherex(self.PIE, target_opts={"binary_analyzer": "angr"})
         if relocs:
-            assert isinstance(p.binfmt_tool, ELF)
+            assert isinstance(p.binfmt_tool, ElfImageBackend)
             p.binfmt_tool.add_dynamic_relocations(relocs)
         p.apply_patches()
         p.save_binary(out)

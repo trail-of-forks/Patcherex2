@@ -3,13 +3,14 @@ from typing import override
 
 from elftools.construct.lib import Container
 
+from patcherex2.components.image.elf import ElfImageBackend
+
 from ..components.allocation_managers.allocation_manager import (
     AllocationManager,
     FileBlock,
     MemoryBlock,
     MemoryFlag,
 )
-from ..components.binfmt_tools.elf import ELF
 from ..patches import InsertInstructionPatch
 from .elf_arm_linux import ElfArmLinux
 
@@ -98,7 +99,7 @@ class CustomAllocationManager(AllocationManager):
         return True
 
 
-class CustomElf(ELF):
+class CustomElf(ElfImageBackend):
     def __init__(self, p, binary_path, **kwargs):
         assert (
             "flash_start" in kwargs
