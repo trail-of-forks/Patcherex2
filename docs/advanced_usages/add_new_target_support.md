@@ -75,7 +75,7 @@ This will use the `Gas` assembler instead of the default `Keystone` assembler.
 
 ### Configuring Components
 
-Some component implementations accept additional keyword arguments for configuration. You can pass these options through the `component_opts` parameter when creating the Patcherex2 instance.
+Some component implementations accept additional keyword arguments for configuration. You can pass these options through the `components_opts` parameter when creating the Patcherex2 instance.
 
 For example, if your target's `get_assembler` method accepts keyword arguments:
 
@@ -91,7 +91,7 @@ You can configure the assembler options like this:
 
 ```python
 p = Patcherex(
-    "/path/to/binary", component_opts={"assembler": {"arch": "x86", "mode": "64"}}
+    "/path/to/binary", components_opts={"assembler": {"arch": "x86", "mode": "64"}}
 )
 ```
 
@@ -101,4 +101,24 @@ This will create the `SomeAssembler` instance with the provided keyword argument
 SomeAssembler(arch="x86", mode="64")
 ```
 
-By following these steps and leveraging the extensible architecture of Patcherex2, you can easily add support for new targets and customize their behavior to suit your specific requirements.
+### Configuring angr control-flow analysis
+
+Pass a mapping as `angr_cfg_kwargs` for fixed CFGFast options. To compute options from
+the loaded binary, pass a callback that receives the angr project. For example, this
+limits analysis to the `main` function in an ELF with symbol sizes:
+
+```python
+def main_region(project):
+    main = project.loader.main_object.get_symbol("main")
+    start = main.rebased_addr
+    return {"regions": [(start, start + main.size)], "function_starts": [start]}
+
+
+p = Patcherex(
+    "/path/to/binary",
+    components_opts={"binary_analyzer": {"angr_cfg_kwargs": main_region}},
+)
+```
+
+The callback runs when the analyzer first needs the graph. A successful build is
+cached. If the callback raises, the error propagates and the next access retries.
