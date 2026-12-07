@@ -6,7 +6,8 @@ import os
 import re
 import subprocess
 import tempfile
-from typing import Literal
+from abc import ABC, abstractmethod
+from typing import Literal, final
 
 import cle
 from elftools.elf import enums
@@ -29,7 +30,13 @@ class UnsupportedRelocationError(RuntimeError):
     """Raised when a patch uses a relocation incompatible with its target."""
 
 
-class Compiler:
+class Compiler(ABC):
+    """Compile and link patch code with the toolchain configured by the backend."""
+
+    _compiler: str
+    _linker: str
+    _compiler_flags: list[str]
+
     _NON_PREEMPTIBLE_SOURCE_HEADER = "#pragma GCC visibility push(hidden)\n"
 
     @staticmethod
@@ -41,6 +48,7 @@ class Compiler:
             if name != "." and re.fullmatch(r"[A-Za-z_.$][A-Za-z0-9_.$]*", name)
         )
 
+    @abstractmethod
     def __init__(self, p) -> None:
         self.p = p
         # preserve_none is a special attribute flag to allow us to control more registers as input to a C function
@@ -48,7 +56,8 @@ class Compiler:
         self._object_cache: dict[tuple[str, tuple[str, ...], str, str], bytes] = {}
         self._binary_symbols_cache: dict[str, int] | None = None
 
-    def check_object_arch(self, elf) -> None:
+    @final
+    def check_object_arch(self, elf: ELFFile) -> None:
         """Reject an ELF object that does not match the target archinfo."""
         expected = self.p.archinfo.elf_arch
         actual = {

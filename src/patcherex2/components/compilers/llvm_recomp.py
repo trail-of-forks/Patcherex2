@@ -5,7 +5,7 @@ import logging
 import os
 import subprocess
 import tempfile
-from typing import Literal
+from typing import Literal, override
 
 import cle
 from elftools.elf.elffile import ELFFile
@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class LLVMRecomp(Clang):
+    @override
     def __init__(
         self, p, clang_version=15, compiler_flags: list[str] | None = None
     ) -> None:
@@ -26,6 +27,7 @@ class LLVMRecomp(Clang):
         self._clang_version = clang_version
         self._assets_path = Assets("llvm_recomp").path
 
+    @override
     def compile(
         self,
         code: str,

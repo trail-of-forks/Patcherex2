@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from elftools.elf.elffile import ELFFile
 
+from patcherex2.components.compilers.clang import Clang
 from patcherex2.components.compilers.compiler import (
     Compiler,
     ObjectArchMismatchError,
@@ -75,7 +76,7 @@ def target_arch(target_cls, binary):
 
 def check_object_arch(expected, path):
     patcherex = SimpleNamespace(archinfo=SimpleNamespace(elf_arch=expected))
-    compiler = Compiler(patcherex)
+    compiler = Clang(patcherex)
     with open(path, "rb") as binary:
         compiler.check_object_arch(ELFFile(binary))
 

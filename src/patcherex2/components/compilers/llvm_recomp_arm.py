@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from typing import final, override
 
 from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
 
@@ -9,7 +10,9 @@ from .llvm_recomp import LLVMRecomp
 logger = logging.getLogger(__name__)
 
 
+@final
 class LLVMRecompArm(LLVMRecomp):
+    @override
     def compile(
         self,
         code: str,
