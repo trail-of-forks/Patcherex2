@@ -70,13 +70,22 @@ Each tier features three patch types:
             - When the first argument is a name, patcherex will try to first find the address of the given name/symbol and then remove the content at that address.
         - `num_bytes`: This is optional for `RemoveInstructionPatch` and `RemoveFunctionPatch`, but required for `RemoveDataPatch`, and specifies the number of bytes to be removed.
 
-### Referencing previously inserted content.
+### Referencing symbols in patch assembly
+
+Write `<name>` for an address supplied by the binary analyzer, an earlier patch,
+or the patch’s `symbols=` argument. An explicit address in `symbols=` takes
+precedence. Unknown references raise `UnresolvedSymbolError` before assembly.
+
+When migrating existing patches, change symbol references such as `call {puts}`
+to `call <puts>`. Keep braces used by the instruction syntax, such as ARM’s
+`push {r7}`.
+
 Examples:
 
 - This will load effective address of the data `my_data` into the `rsi` register.
     ```python
     InsertDataPatch("my_data", b"Hello, World!")
-    InsertInstructionPatch(0xDEADBEEF, "lea rsi, [{my_data}]")
+    InsertInstructionPatch(0xDEADBEEF, "lea rsi, [<my_data>]")
     ```
 - This will replace the content of function `foo` to call function `bar` and return the result.
     ```python
