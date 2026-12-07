@@ -1,4 +1,5 @@
 import logging
+from typing import override
 
 from ..components.allocation_managers.allocation_manager import (
     AllocationManager,
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class CustomElf(ELF):
+    @override
     def _init_memory_analysis(self):
         # remove all non-RWX segments
         self._segments = [s for s in self._segments if s["p_flags"] & 0b111 == 0b111]
