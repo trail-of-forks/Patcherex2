@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y \
     git wget unzip \
     virtualenvwrapper python3-dev python3-pip python-is-python3 python3-venv \
     openjdk-21-jdk \
-    clang-15 lld-15 \
+    clang-15 lld-15 llvm-15-dev libzstd-dev libxml2-dev libncurses-dev \
     qemu-user \
     libc6-armhf-cross libc6-arm64-cross \
     libc6-mips-cross libc6-mips64-cross \
@@ -47,6 +47,6 @@ ENV PATH="/opt/venv/bin:${PATH}"
 COPY . /patcherex2
 
 RUN pip install -U pip pytest ruff
-RUN pip install -e /patcherex2[all]
+RUN NYXSTONE_LLVM_PREFIX=/usr/lib/llvm-15 pip install -e /patcherex2[all]
 
 CMD ["/bin/bash"]

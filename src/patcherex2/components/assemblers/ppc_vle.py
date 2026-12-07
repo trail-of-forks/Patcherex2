@@ -7,7 +7,8 @@ import subprocess
 import tempfile
 from typing import final, override
 
-from ..assets.assets import Assets
+from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER
+
 from .assembler import Assembler
 
 logger = logging.getLogger(__name__)
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 class PpcVle(Assembler):
     def __init__(self, p) -> None:
         super().__init__(p)
-        self.assets_path = Assets("ppc_vle").path
+        self.assets_path = DEFAULT_ASSET_RESOLVER.resolve("ppc_vle")
 
     @override
     def _assemble(self, code: str, base: int = 0, **kwargs) -> bytes:

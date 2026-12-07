@@ -10,9 +10,9 @@ from typing import Literal, override
 import cle
 from elftools.elf.elffile import ELFFile
 
+from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER
 from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
 
-from ..assets.assets import Assets
 from .clang import Clang
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ class LLVMRecomp(Clang):
     ) -> None:
         super().__init__(p, clang_version, compiler_flags)
         self._clang_version = clang_version
-        self._assets_path = Assets("llvm_recomp").path
+        self._assets_path = DEFAULT_ASSET_RESOLVER.resolve("llvm_recomp")
 
     @override
     def compile(

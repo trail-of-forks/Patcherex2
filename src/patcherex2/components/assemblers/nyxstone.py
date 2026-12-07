@@ -3,8 +3,6 @@ from __future__ import annotations
 import logging
 from typing import final, override
 
-import nyxstone
-
 from .assembler import Assembler
 
 logger = logging.getLogger(__name__)
@@ -16,6 +14,16 @@ class Nyxstone(Assembler):
         self, p, target_triple: str, cpu: str = "", features: str = ""
     ) -> None:
         super().__init__(p)
+        try:
+            import nyxstone
+        except ModuleNotFoundError as error:
+            if error.name != "nyxstone":
+                raise
+            raise ModuleNotFoundError(
+                "Install 'patcherex2[nyxstone]' to use the Nyxstone backend.",
+                name="nyxstone",
+            ) from error
+
         self.target_triple = target_triple
         self.cpu = cpu
         self.features = features
