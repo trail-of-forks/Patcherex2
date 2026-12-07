@@ -1,35 +1,45 @@
 import logging
+import re
 
 from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
 
 logger = logging.getLogger(__name__)
 
 
+SYMBOL_PLACEHOLDER = re.compile(r"(?<!<)<([^<>\s]+)>(?!>)")
+
+
+class UnresolvedSymbolError(ValueError):
+    """Raised when patch assembly references a symbol with no known address."""
+
+
 class Assembler:
     def __init__(self, p) -> None:
         self.p = p
 
-    def resolve_symbols(self, code: str, symbols=None):
-        if symbols is None:
-            symbols = {}
+    def resolve_symbols(self, code: str, symbols: dict[str, int] | None = None) -> str:
+        """Replace angle-bracketed symbol references with hexadecimal addresses."""
+        names = set(SYMBOL_PLACEHOLDER.findall(code))
+        if not names:
+            return code
         if not hasattr(self, "_binary_symbols_cache"):
             self._binary_symbols_cache = symbol_addresses(self.p.binary_analyzer)
-        _symbols = {}
-        _symbols.update(self.p.symbols)
-        _symbols.update(self._binary_symbols_cache)
-        _symbols.update(symbols)
+        addresses = {**self.p.symbols, **self._binary_symbols_cache, **(symbols or {})}
+        missing = names - addresses.keys()
+        if missing:
+            references = ", ".join(f"<{name}>" for name in sorted(missing))
+            raise UnresolvedSymbolError(
+                f"Unknown assembly symbols: {references}. Supply their addresses in symbols=."
+            )
+        return SYMBOL_PLACEHOLDER.sub(lambda match: hex(addresses[match[1]]), code)
 
-        for symbol, addr in _symbols.items():
-            code = code.replace(f"{{{symbol}}}", hex(addr))
-        return code
-
-    def _assemble(self, code: str, base=0, **kwargs) -> None:
+    def _assemble(self, code: str, base=0, **kwargs) -> bytes:
         raise NotImplementedError()
 
-    def _pre_assemble_hook(self, code: str, base=0) -> None:
+    def _pre_assemble_hook(self, code: str, base=0) -> str:
         return code
 
-    def assemble(self, code: str, base=0, symbols=None, **kwargs) -> None:
+    def assemble(self, code: str, base=0, symbols=None, **kwargs) -> bytes:
         if code == "":
             return b""
         if symbols is None:

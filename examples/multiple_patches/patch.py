@@ -11,8 +11,8 @@ asm_string = """
     cmp edx, [rbp-0xc]
     jl less
     SAVE_CONTEXT
-    lea rdi, [{my_str}]
-    call {puts}
+    lea rdi, [<my_str>]
+    call <puts>
     RESTORE_CONTEXT
     mov rsi, [rbp-0x18]
     mov byte ptr [rsi+rax], 0

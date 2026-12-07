@@ -198,7 +198,7 @@ def test_addressed_c_function_patch_builds_helper_and_trampoline():
     assert source_addr == 0x1000
     assert trampoline.count("<save>") == 2
     assert trampoline.count("<restore>") == 2
-    call = "call {__patcherex_0x1000}"
+    call = "call <__patcherex_0x1000>"
     assert call in trampoline
     assert trampoline.index("<save>") < trampoline.index("pre")
     assert trampoline.index("pre") < trampoline.index(call)

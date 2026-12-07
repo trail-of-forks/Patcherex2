@@ -202,7 +202,7 @@ class InsertFunctionPatch(Patch):
         instrs += prefunc
         instrs += "\n"
         # NOTE: This is hardcoded to bl, not blx, but it is valid for this use case.
-        instrs += p.archinfo.call_asm.format(dst=f"{{{function_name}}}")
+        instrs += p.archinfo.call_asm.format(dst=f"<{function_name}>")
         instrs += "\n"
         instrs += postfunc
         instrs += p.archinfo.restore_context_asm if self.save_context else ""
