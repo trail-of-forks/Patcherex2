@@ -8,13 +8,34 @@ on:
     - cron: '0 14 * * 1'  # Runs at 2 PM UTC every Monday
 
 jobs:
+  checks:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up Python 3
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        id: setup
+        run: python3 -m pip install uv==0.13.13
+      - name: Format
+        run: uv run --only-group dev ruff format --check .
+      - name: Lint
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: uv run --only-group dev ruff check .
+      - name: Type check
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: uv run --extra ghidra ty check
+
   # Lint and format only read source files, so they skip the heavy
   # Patcherex2 install (Ghidra, cross-toolchains, angr) entirely.
   check:
     strategy:
       fail-fast: false
       matrix:
-        task: [lint, format, types]
+        task: [lint, format]
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -31,9 +52,6 @@ jobs:
       - name: Run formatter
         if: matrix.task == 'format'
         run: uv run --only-group dev ruff format --check .
-      - name: Run type checker
-        if: matrix.task == 'types'
-        run: uv run --extra ghidra ty check
 
   test:
     runs-on: ubuntu-22.04
