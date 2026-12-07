@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from patcherex2.components.binary_analyzers.angr import AngrAnalyzer
-from patcherex2.components.binary_analyzers.binary_analyzer import BinaryAnalyzer
-from patcherex2.components.binary_analyzers.ida import IDAAnalyzer
-from patcherex2.components.binary_analyzers.symbol import ExternalSymbol, MappedSymbol
+from patcherex2.components.binary_analyzer import BinaryAnalyzer
+from patcherex2.components.binary_analyzer.angr import AngrAnalyzer
+from patcherex2.components.binary_analyzer.ida import IDAAnalyzer
+from patcherex2.components.binary_analyzer.symbol import ExternalSymbol, MappedSymbol
 from patcherex2.components.compilers.compiler import UndefinedSymbolError
 from patcherex2.targets import ElfAmd64Linux
 

@@ -4,7 +4,7 @@ from abc import abstractmethod
 from collections.abc import Iterator
 from typing import Protocol, runtime_checkable
 
-from patcherex2.components.binary_analyzers.symbol import MappedSymbol, Symbol
+from patcherex2.components.binary_analyzer.symbol import MappedSymbol, Symbol
 
 
 class UnknownInstructionModeError(RuntimeError):

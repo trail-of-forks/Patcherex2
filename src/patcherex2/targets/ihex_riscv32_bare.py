@@ -6,8 +6,8 @@ from ..components.allocation_managers.allocation_manager import AllocationManage
 from ..components.archinfo.riscv32 import Riscv32Info
 from ..components.assemblers.keystone import Keystone, keystone
 from ..components.assemblers.nyxstone import Nyxstone as NyxstoneAssembler
-from ..components.binary_analyzers.angr import AngrAnalyzer
-from ..components.binary_analyzers.ida import IDAAnalyzer
+from ..components.binary_analyzer.angr import AngrAnalyzer
+from ..components.binary_analyzer.ida import IDAAnalyzer
 from ..components.compilers.clang import Clang
 from ..components.disassemblers.capstone import Capstone, capstone
 from ..components.disassemblers.nyxstone import Nyxstone as NyxstoneDisassembler

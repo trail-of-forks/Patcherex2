@@ -3,7 +3,7 @@ import re
 from abc import ABC, abstractmethod
 from typing import final
 
-from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
+from patcherex2.components.binary_analyzer import symbol_addresses
 
 logger = logging.getLogger(__name__)
 
