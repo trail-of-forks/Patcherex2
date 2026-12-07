@@ -2,45 +2,73 @@ from __future__ import annotations
 
 import enum
 import logging
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from itertools import pairwise
 from pprint import pformat
+from typing import ClassVar, cast, override
 
 logger = logging.getLogger(__name__)
 
 
-class Block:
-    subclasses = []
+class Block(ABC):
+    """A free or allocated region in a type-specific pool."""
 
-    def __init_subclass__(cls, **kwargs) -> None:
+    subclasses: ClassVar[list[type[Block]]] = []
+
+    def __init_subclass__(cls, *, pool: bool = True, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
-        # dedup so importlib.reload doesn't double-register
-        if cls not in Block.subclasses:
+        if pool and cls not in Block.subclasses:
             Block.subclasses.append(cls)
 
-    def __init__(self, addr: int, size: int, is_free=True) -> None:
-        self.addr = addr
+    def __init__(self, size: int, is_free: bool = True) -> None:
         self.size = size
         self.is_free = is_free
 
-    def __lt__(self, other: Block) -> bool:
-        return self.addr < other.addr
+    @property
+    @abstractmethod
+    def sort_key(self) -> int:
+        """Return the address used to order blocks within this pool."""
 
+    def __lt__(self, other: Block) -> bool:
+        return self.sort_key < other.sort_key
+
+    @abstractmethod
+    def coalesce(self, other: Block) -> bool:
+        """Merge a compatible adjacent free block and report whether it was absorbed."""
+
+
+class AddressedBlock(Block, pool=False):
+    """A region tracked by a single file or memory address."""
+
+    def __init__(self, addr: int, size: int, is_free: bool = True) -> None:
+        super().__init__(size, is_free)
+        self.addr = addr
+
+    @property
+    @override
+    def sort_key(self) -> int:
+        return self.addr
+
+    @override
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__} addr={hex(self.addr)} size={hex(self.size)} is_free={self.is_free}>"
 
+    @override
     def coalesce(self, other: Block) -> bool:
+        if not isinstance(other, AddressedBlock) or type(self) is not type(other):
+            return False
         if self.is_free and other.is_free and self.addr + self.size == other.addr:
             self.size += other.size
             return True
         return False
 
 
-class FileBlock(Block):
+class FileBlock(AddressedBlock):
     pass
 
 
-class MemoryBlock(Block):
+class MemoryBlock(AddressedBlock):
     pass
 
 
@@ -60,19 +88,22 @@ class MappedBlock(Block):
         file_addr: int,
         mem_addr: int,
         size: int,
-        is_free=True,
-        flag=None,
+        is_free: bool = True,
+        flag: MemoryFlag | None = None,
         load_mem_addr: int | None = None,
     ) -> None:
-        super().__init__(None, size, is_free)
+        super().__init__(size, is_free)
         self.file_addr = file_addr
         self.mem_addr = mem_addr
         self.flag = flag
         self.load_mem_addr = load_mem_addr if load_mem_addr is not None else mem_addr
 
-    def __lt__(self, other: MappedBlock) -> bool:
-        return self.mem_addr < other.mem_addr
+    @property
+    @override
+    def sort_key(self) -> int:
+        return self.mem_addr
 
+    @override
     def __repr__(self) -> str:
         r = (
             f"<{self.__class__.__name__} file_addr={hex(self.file_addr)} "
@@ -83,7 +114,10 @@ class MappedBlock(Block):
             r += f" load_mem_addr={hex(self.load_mem_addr)}"
         return r + ">"
 
-    def coalesce(self, other: MappedBlock) -> bool:
+    @override
+    def coalesce(self, other: Block) -> bool:
+        if not isinstance(other, MappedBlock) or type(self) is not type(other):
+            return False
         if (
             self.is_free
             and other.is_free
@@ -101,14 +135,21 @@ class AllocationManager:
     CHUNK = 0x10000
 
     def __init__(self, p) -> None:
-        self.blocks = {cls: [] for cls in Block.subclasses}
+        self.blocks: dict[type[Block], list[Block]] = {
+            cls: [] for cls in Block.subclasses
+        }
         self.p = p
-        self.new_mapped_blocks = []
+        self.new_mapped_blocks: list[MappedBlock] = []
+
+    def pool[T: Block](self, cls: type[T]) -> list[T]:
+        """Return the pool containing blocks of exactly the requested type."""
+        return cast(list[T], self.blocks.setdefault(cls, []))
 
     def add_block(self, block: Block) -> None:
-        self.blocks[type(block)].append(block)
-        self.blocks[type(block)].sort()
-        self.coalesce(self.blocks[type(block)])
+        pool = self.pool(type(block))
+        pool.append(block)
+        pool.sort()
+        self.coalesce(pool)
 
     def _add_new_mapped_block(
         self,
@@ -187,8 +228,13 @@ class AllocationManager:
         # address_validator applies constraints that distance cannot express.
         best: tuple[MappedBlock, int] | None = None
         best_metric: int | None = None
-        for block in self.blocks[MappedBlock]:
-            if not (block.is_free and block.size >= size and block.flag & flag == flag):
+        for block in self.pool(MappedBlock):
+            if not (
+                block.is_free
+                and block.size >= size
+                and block.flag is not None
+                and block.flag & flag == flag
+            ):
                 continue
             # Inclusive aligned range that can hold the request.
             first = block.mem_addr + (align - block.mem_addr % align) % align
@@ -246,7 +292,7 @@ class AllocationManager:
         )
 
         if remaining == 0:
-            self.blocks[MappedBlock].remove(best_block)
+            self.pool(MappedBlock).remove(best_block)
         else:
             best_block.file_addr = original_file_addr + size + offset
             best_block.mem_addr = original_mem_addr + size + offset
@@ -360,7 +406,7 @@ class AllocationManager:
         # Append at file-end, then choose the closest memory address with the
         # same p_align residue. This avoids alignment padding in the file.
         file_block = next(
-            (block for block in self.blocks[FileBlock] if block.size == -1),
+            (block for block in self.pool(FileBlock) if block.size == -1),
             None,
         )
         if file_block is None:
@@ -375,8 +421,9 @@ class AllocationManager:
             lambda _: None,
         )(file_addr)
 
-        best, best_metric = None, None
-        for mb in self.blocks[MemoryBlock]:
+        best: tuple[MemoryBlock, int, int] | None = None
+        best_metric: int | None = None
+        for mb in self.pool(MemoryBlock):
             if mb.size == -1 or mb.size < size:
                 continue
             lower_bound = max(
@@ -427,10 +474,10 @@ class AllocationManager:
         if prefix_size > 0:
             mb.size = prefix_size
         else:
-            self.blocks[MemoryBlock].remove(mb)
+            self.pool(MemoryBlock).remove(mb)
         if suffix_size > 0:
-            self.blocks[MemoryBlock].append(MemoryBlock(suffix_addr, suffix_size))
-            self.blocks[MemoryBlock].sort()
+            self.pool(MemoryBlock).append(MemoryBlock(suffix_addr, suffix_size))
+            self.pool(MemoryBlock).sort()
 
         file_block.addr = max(file_block.addr, file_addr + block_size)
         return (file_addr, mem_addr, block_size)
@@ -523,11 +570,11 @@ class AllocationManager:
     ) -> bool:
         # TODO: reuse finite FileBlock entries (inter-segment file slop).
         file_block = next(
-            (block for block in self.blocks[FileBlock] if block.size == -1),
+            (block for block in self.pool(FileBlock) if block.size == -1),
             None,
         )
         memory_block = next(
-            (block for block in self.blocks[MemoryBlock] if block.size == -1),
+            (block for block in self.pool(MemoryBlock) if block.size == -1),
             None,
         )
         if file_block is None or memory_block is None:
@@ -595,11 +642,11 @@ class AllocationManager:
 
     def free(self, block: Block) -> None:
         block.is_free = True
-        blocks = self.blocks[type(block)]
+        blocks = self.pool(type(block))
         blocks.sort()
         self.coalesce(blocks)
 
-    def coalesce(self, blocks: list[Block]) -> None:
+    def coalesce[T: Block](self, blocks: list[T]) -> None:
         for curr, nxt in pairwise(blocks):
             if curr.coalesce(nxt):
                 blocks.remove(nxt)
@@ -608,7 +655,7 @@ class AllocationManager:
 
     def _discard_free_mapped_range(self, start: int, end: int) -> None:
         remaining_blocks = []
-        for block in self.blocks[MappedBlock]:
+        for block in self.pool(MappedBlock):
             block_end = block.mem_addr + block.size
             if not block.is_free or block_end <= start or block.mem_addr >= end:
                 remaining_blocks.append(block)
@@ -637,12 +684,12 @@ class AllocationManager:
                     )
                 )
         remaining_blocks.sort()
-        self.blocks[MappedBlock] = remaining_blocks
+        self.pool(MappedBlock)[:] = remaining_blocks
         self.coalesce(remaining_blocks)
 
     def finalize(self) -> None:
         allocated_blocks = [
-            block for block in self.blocks[MappedBlock] if not block.is_free
+            block for block in self.pool(MappedBlock) if not block.is_free
         ]
         for block in self.new_mapped_blocks:
             block_end = block.mem_addr + block.size

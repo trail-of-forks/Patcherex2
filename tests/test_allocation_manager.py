@@ -244,8 +244,8 @@ def test_aligned_allocation_can_be_freed_and_reused_at_its_original_address():
     assert first.flag == MemoryFlag.RWX
 
     manager.free(first)
-    assert len(manager.blocks[MappedBlock]) == 1
-    restored = manager.blocks[MappedBlock][0]
+    assert len(manager.pool(MappedBlock)) == 1
+    restored = manager.pool(MappedBlock)[0]
     assert restored.file_addr == 0x100
     assert restored.mem_addr == 0x1002
     assert restored.size == 0x20
@@ -283,11 +283,11 @@ def test_allocated_block_adjacent_to_occupied_block_remains_tracked():
 
     allocated = manager._find_in_mapped_blocks(0x10, flag=MemoryFlag.RX)
 
-    assert allocated in manager.blocks[MappedBlock]
+    assert allocated in manager.pool(MappedBlock)
     assert occupied.size == 0x10
 
     manager.free(allocated)
-    assert manager.blocks[MappedBlock] == [occupied, allocated]
+    assert manager.pool(MappedBlock) == [occupied, allocated]
     assert allocated.file_addr == 0x110
     assert allocated.mem_addr == 0x1010
     assert allocated.size == 0x20
@@ -342,8 +342,8 @@ def test_custom_allocator_preserves_rw_load_address():
     assert manager.new_mapped_blocks[0].load_mem_addr == 0x2000
 
     manager.free(block)
-    assert len(manager.blocks[MappedBlock]) == 1
-    restored = manager.blocks[MappedBlock][0]
+    assert len(manager.pool(MappedBlock)) == 1
+    restored = manager.pool(MappedBlock)[0]
     assert restored.mem_addr == 0x4000
     assert restored.load_mem_addr == 0x2000
     assert restored.size == AllocationManager.CHUNK
@@ -453,3 +453,11 @@ def test_arm_bare_startup_copy_only_for_ram_allocations(flag):
         address, assembly = insert_trampoline.call_args.args
         assert address == entry
         assert hex(block.mem_addr) in assembly
+
+
+def test_allocation_skips_blocks_without_permissions():
+    manager = AllocationManager(None)
+    manager.add_block(MappedBlock(0, 0x1000, 4))
+    manager.add_block(MappedBlock(4, 0x2000, 4, flag=MemoryFlag.RX))
+
+    assert manager.allocate(4, flag=MemoryFlag.RX).mem_addr == 0x2000
