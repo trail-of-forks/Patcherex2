@@ -7,7 +7,7 @@ from .elf_arm_linux import ElfArmLinux
 
 class ElfArmLinuxRecomp(ElfArmLinux):
     @staticmethod
-    def detect_target(binary_path):
+    def detect_target(binary_path: str) -> bool:
         return False
 
     def get_compiler(self, compiler):

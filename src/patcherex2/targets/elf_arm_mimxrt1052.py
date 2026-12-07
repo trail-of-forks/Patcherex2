@@ -179,7 +179,7 @@ class CustomElf(ELF):
 
 class ElfArmMimxrt1052(ElfArmLinux):
     @staticmethod
-    def detect_target(binary_path):
+    def detect_target(binary_path: str) -> bool:
         return False
 
     def get_binfmt_tool(self, binfmt_tool):

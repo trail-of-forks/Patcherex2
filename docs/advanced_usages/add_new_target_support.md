@@ -37,7 +37,7 @@ If your target requires custom components not provided by Patcherex2, you can de
 
 ## Registering the New Target
 
-Once you have defined your target class, Patcherex2 will automatically register it if it is defined before creating a Patcherex2 instance (`p = Patcherex("/path/to/bin")`). Patcherex2 will call the `detect_target` method of each registered target to determine the appropriate target for the given binary.
+Once you have defined your target class, Patcherex2 will automatically register it if it is defined before creating a Patcherex2 instance (`p = Patcherex("/path/to/bin")`). `Target.detect` calls each registered target’s `detect_target(binary_path)` predicate in registration order and constructs the first match.
 
 ## Manually Selecting the Target
 
