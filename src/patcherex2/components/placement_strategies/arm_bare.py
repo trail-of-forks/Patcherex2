@@ -110,9 +110,7 @@ class ElfBareMetalAllocationExtender(AllocationExtender):
         request: AllocationRequest,
     ) -> tuple[FlashBlock, RamBlock | None, int, int, int] | None:
         _validate_flags(request.flag)
-        ram_blocks = (
-            manager.blocks[RamBlock] if request.flag == MemoryFlag.RW else [None]
-        )
+        ram_blocks = manager.blocks[RamBlock] if request.flag == MemoryFlag.RW else [None]
         for flash_block in manager.blocks[FlashBlock]:
             load_addr = flash_block.addr + (file_addr - flash_block.addr) % page_align
             flash_available = flash_block.addr + flash_block.size - load_addr
@@ -144,9 +142,7 @@ class RawBareMetalAllocationExtender(AllocationExtender):
     @override
     def extend(self, manager: AllocationManager, request: AllocationRequest) -> bool:
         _validate_flags(request.flag)
-        ram_blocks = (
-            manager.blocks[RamBlock] if request.flag == MemoryFlag.RW else [None]
-        )
+        ram_blocks = manager.blocks[RamBlock] if request.flag == MemoryFlag.RW else [None]
         for flash_block in manager.blocks[FlashBlock]:
             for ram_block in ram_blocks:
                 mem_addr = flash_block.addr if ram_block is None else ram_block.addr
@@ -220,9 +216,7 @@ class ElfExplicitPlacement(PlacementStrategy):
             self.address_space.unused_ram,
             elf_image.occupied_runtime_ranges(),
         )
-        allocation_manager.add_block(
-            FileBlock(addr=elf_image.next_file_offset(), size=-1)
-        )
+        allocation_manager.add_block(FileBlock(addr=elf_image.next_file_offset(), size=-1))
         _add_regions(
             allocation_manager,
             FlashBlock,
@@ -265,16 +259,12 @@ def _normalize_ranges(name: str, ranges: Iterable[range]) -> list[range]:
     normalized = list(ranges)
     for current in normalized:
         if not isinstance(current, range):
-            raise TypeError(
-                f"{name} entries must be ranges, got {type(current).__name__}"
-            )
+            raise TypeError(f"{name} entries must be ranges, got {type(current).__name__}")
     normalized.sort(key=lambda item: (item.start, item.stop))
     previous = None
     for current in normalized:
         if current.start < 0:
-            raise ValueError(
-                f"{name} ranges must have non-negative addresses: {current!r}"
-            )
+            raise ValueError(f"{name} ranges must have non-negative addresses: {current!r}")
         if current.step != 1:
             raise ValueError(f"{name} ranges must have a step of 1: {current!r}")
         if current.start >= current.stop:
@@ -356,10 +346,7 @@ def _reject_overlaps(
 ) -> None:
     for free_range in unused:
         for occupied_range in occupied:
-            if (
-                free_range.start < occupied_range.stop
-                and occupied_range.start < free_range.stop
-            ):
+            if free_range.start < occupied_range.stop and occupied_range.start < free_range.stop:
                 raise ValueError(
                     f"{name} range {free_range!r} overlaps occupied image range {occupied_range!r}"
                 )

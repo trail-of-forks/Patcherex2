@@ -35,9 +35,7 @@ class KeystoneSparcAssemblyBackend(KeystoneAssemblyBackend):
                 addr = int(addr, 16)
                 disp = addr - base
                 imm = disp >> 2
-                logger.debug(
-                    f"converting {line} to {instr} {hex(imm)} (base: {hex(base)})"
-                )
+                logger.debug(f"converting {line} to {instr} {hex(imm)} (base: {hex(base)})")
                 if instr == "call":
                     result += f"{instr} {hex(base + imm - lineno)}\n"
                 elif instr == "b" or instr == "ba":

@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 ghidra = ["pyghidra>=3.0"]
-ida = ["headless-ida"]
+ida = ["idapro==0.0.12"]
 nyxstone = ["nyxstone==0.1.9"]
 all = ["patcherex2[ghidra,ida,nyxstone]"]
 
@@ -33,6 +33,7 @@ all = ["patcherex2[ghidra,ida,nyxstone]"]
 where = ["src"]
 
 [tool.ruff]
+line-length = 100
 exclude = ["examples"]
 
 [tool.ruff.lint]

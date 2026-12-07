@@ -175,15 +175,12 @@ class ElfCompilationEngine(CompilationEngine):
             "ei_data": elf.header["e_ident"]["EI_DATA"],
         }
         mismatched = {
-            key: (value, actual[key])
-            for key, value in expected.items()
-            if actual[key] != value
+            key: (value, actual[key]) for key, value in expected.items() if actual[key] != value
         }
         if not mismatched:
             return
         details = ", ".join(
-            f"{key}: expected {want}, got {got}"
-            for key, (want, got) in mismatched.items()
+            f"{key}: expected {want}, got {got}" for key, (want, got) in mismatched.items()
         )
         raise ObjectArchMismatchError(
             f"Compiled patch code does not match the target architecture ({details})"
@@ -216,17 +213,14 @@ class ElfCompilationEngine(CompilationEngine):
                     unresolved.add(name)
         if unresolved:
             raise UndefinedSymbolError(
-                "Linked patch object references undefined symbols: "
-                + ", ".join(sorted(unresolved))
+                "Linked patch object references undefined symbols: " + ", ".join(sorted(unresolved))
             )
 
     def check_got_relocations(self, elf: ELFFile, defined_symbols: set[str]) -> None:
         """Reject fixed-address relocations that require a GOT."""
         e_machine: str = elf.header["e_machine"]
         if (relocation_types := _ELF_RELOCATION_TYPE_MAP.get(e_machine)) is None:
-            raise UnsupportedRelocationError(
-                f"Missing relocation types for {e_machine}"
-            )
+            raise UnsupportedRelocationError(f"Missing relocation types for {e_machine}")
         relocation_names = {value: name for name, value in relocation_types.items()}
         invalid = set()
         for section in elf.iter_sections():
@@ -243,9 +237,7 @@ class ElfCompilationEngine(CompilationEngine):
                     relocation.entry.r_info_type,
                     f"type {relocation.entry.r_info_type}",
                 )
-                if self._relocation_needs_got(
-                    elf, section, relocation, relocation_name
-                ):
+                if self._relocation_needs_got(elf, section, relocation, relocation_name):
                     invalid.add((symbol.name, relocation_name, section.name))
         if invalid:
             details = ", ".join(
@@ -265,10 +257,7 @@ class ElfCompilationEngine(CompilationEngine):
     ) -> bool:
         return (
             "GOT" in name
-            or (
-                elf.header["e_machine"] == "EM_386"
-                and relocation.entry.r_info_type == 43
-            )
+            or (elf.header["e_machine"] == "EM_386" and relocation.entry.r_info_type == 43)
             or (elf.header["e_machine"] == "EM_PPC64" and section.name.endswith(".toc"))
         )
 
@@ -320,11 +309,7 @@ class ElfCompilationEngine(CompilationEngine):
     def _extract_code(linked_path: str, base: int) -> bytes:
         loader = cle.Loader(linked_path, main_opts={"base_addr": 0x0})
         section = next(
-            (
-                section
-                for section in loader.main_object.sections
-                if section.name == ".patcherex2"
-            ),
+            (section for section in loader.main_object.sections if section.name == ".patcherex2"),
             None,
         )
         if section is None:

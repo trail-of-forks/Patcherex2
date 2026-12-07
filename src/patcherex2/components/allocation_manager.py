@@ -79,14 +79,10 @@ class MemoryFlag(enum.IntFlag):
         if isinstance(value, cls):
             return value
         if not isinstance(value, str):
-            raise TypeError(
-                f"Memory flag must be str or MemoryFlag, got {type(value).__name__}"
-            )
+            raise TypeError(f"Memory flag must be str or MemoryFlag, got {type(value).__name__}")
         characters = set(value.lower())
         if not characters or characters - {"r", "w", "x"}:
-            raise ValueError(
-                f"Invalid memory flag {value!r}: expected a subset of 'r', 'w', 'x'"
-            )
+            raise ValueError(f"Invalid memory flag {value!r}: expected a subset of 'r', 'w', 'x'")
         result = cls(0)
         if "r" in characters:
             result |= cls.R
@@ -185,9 +181,7 @@ class BlockStore:
         blocks = self._blocks.setdefault(block_type, [])
         return cast(list[BlockT], blocks)
 
-    def __setitem__[BlockT: Block](
-        self, block_type: type[BlockT], blocks: list[BlockT]
-    ) -> None:
+    def __setitem__[BlockT: Block](self, block_type: type[BlockT], blocks: list[BlockT]) -> None:
         self._blocks[block_type] = cast(list[Block], blocks)
 
     def values(self) -> ValuesView[list[Block]]:
@@ -287,12 +281,10 @@ class AllocationManager:
             )
         )
 
-    def add_free_space(
-        self, addr: int, size: int, flag: str | MemoryFlag = "RX"
-    ) -> None:
+    def add_free_space(self, addr: int, size: int, flag: str | MemoryFlag = "RX") -> None:
         """`flag` accepts a MemoryFlag or short str ("RX", "rw", "RWX"...)."""
         block = MappedBlock(
-            file_addr=self.image.mem_addr_to_file_offset(addr),
+            file_addr=self.image.mem_addr_to_file_offset(addr, self.binary_analyzer),
             addr=addr,
             size=size,
             is_free=True,
@@ -300,9 +292,7 @@ class AllocationManager:
         )
         self.add_block(block)
 
-    def _allocate_from_mapped_blocks(
-        self, request: AllocationRequest
-    ) -> MappedBlock | None:
+    def _allocate_from_mapped_blocks(self, request: AllocationRequest) -> MappedBlock | None:
         candidate = self._select_mapped_candidate(request)
         if candidate is None:
             return None
@@ -312,9 +302,7 @@ class AllocationManager:
             request.size,
         )
 
-    def _select_mapped_candidate(
-        self, request: AllocationRequest
-    ) -> _MappedCandidate | None:
+    def _select_mapped_candidate(self, request: AllocationRequest) -> _MappedCandidate | None:
         # near_addr ranks candidates; max_dist rejects distant ones.
         # address_validator applies constraints that distance cannot express.
         best: _MappedCandidate | None = None
@@ -327,8 +315,7 @@ class AllocationManager:
                 continue
             # Inclusive aligned range that can hold the request.
             first = (
-                block.mem_addr
-                + (request.align - block.mem_addr % request.align) % request.align
+                block.mem_addr + (request.align - block.mem_addr % request.align) % request.align
             )
             last_limit = block.mem_addr + block.size - request.size
             last = last_limit - last_limit % request.align
@@ -450,9 +437,7 @@ class AllocationManager:
         while left >= 0 and right < candidate_count:
             left_addresses = addresses(left)
             right_addresses = addresses(right)
-            if abs(left_addresses[1] - near_addr) <= abs(
-                right_addresses[1] - near_addr
-            ):
+            if abs(left_addresses[1] - near_addr) <= abs(right_addresses[1] - near_addr):
                 yield left_addresses
                 left -= 1
             else:
@@ -476,9 +461,7 @@ class AllocationManager:
         )
         if file_block is None:
             return None
-        file_addr = max(
-            getattr(self.image, "file_size", file_block.addr), file_block.addr
-        )
+        file_addr = max(getattr(self.image, "file_size", file_block.addr), file_block.addr)
         residue = file_addr % page_align
         minimum_memory_address = getattr(
             self.image,
@@ -492,9 +475,7 @@ class AllocationManager:
                 continue
             lower_bound = max(
                 mb.addr,
-                minimum_memory_address
-                if minimum_memory_address is not None
-                else mb.addr,
+                minimum_memory_address if minimum_memory_address is not None else mb.addr,
             )
             first = lower_bound + (residue - lower_bound) % page_align
             last_limit = mb.addr + mb.size - request.size
@@ -540,9 +521,7 @@ class AllocationManager:
         else:
             self.blocks[MemoryBlock].remove(mb)
         if suffix_size > 0:
-            self.blocks[MemoryBlock].append(
-                MemoryBlock(addr=suffix_addr, size=suffix_size)
-            )
+            self.blocks[MemoryBlock].append(MemoryBlock(addr=suffix_addr, size=suffix_size))
             self.blocks[MemoryBlock].sort()
 
         file_block.addr = max(file_block.addr, file_addr + block_size)
@@ -747,9 +726,7 @@ class AllocationManager:
         self.coalesce(remaining_blocks)
 
     def finalize(self) -> None:
-        allocated_blocks = [
-            block for block in self.blocks[MappedBlock] if not block.is_free
-        ]
+        allocated_blocks = [block for block in self.blocks[MappedBlock] if not block.is_free]
         retained_blocks: list[MappedBlock] = []
         for block in self.new_mapped_blocks:
             block_end = block.mem_addr + block.size
@@ -770,8 +747,6 @@ class AllocationManager:
 
         self.new_mapped_blocks = retained_blocks
         for block in self.new_mapped_blocks:
-            self.image.file_size = max(
-                self.image.file_size, block.file_addr + block.size
-            )
+            self.image.file_size = max(self.image.file_size, block.file_addr + block.size)
         logger.debug(f"finalized blocks:\n{pformat(list(self.blocks.values()))}")
         logger.debug(f"new mapped blocks:\n{pformat(self.new_mapped_blocks)}")

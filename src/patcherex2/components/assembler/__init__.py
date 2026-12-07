@@ -30,15 +30,11 @@ class AssemblyBackend(Protocol):
 class Assembler:
     """Resolve patch symbols before delegating to an assembly backend."""
 
-    def __init__(
-        self, symbol_resolver: SymbolResolver, backend: AssemblyBackend
-    ) -> None:
+    def __init__(self, symbol_resolver: SymbolResolver, backend: AssemblyBackend) -> None:
         self.symbol_resolver: SymbolResolver = symbol_resolver
         self.backend: AssemblyBackend = backend
 
-    def resolve_symbols(
-        self, code: str, symbols: Mapping[str, int] | None = None
-    ) -> str:
+    def resolve_symbols(self, code: str, symbols: Mapping[str, int] | None = None) -> str:
         """Replace angle-bracketed symbol references with hexadecimal addresses."""
         names = set(SYMBOL_PLACEHOLDER.findall(code))
         if not names:

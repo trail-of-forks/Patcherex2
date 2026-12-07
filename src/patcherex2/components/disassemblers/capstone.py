@@ -1,25 +1,23 @@
 from __future__ import annotations
 
-from typing import final, override
-
-import capstone
-
-from .disassembler import Disassembler, Instruction
+from patcherex2.components.disassemblers.capstone_api import create_capstone
+from patcherex2.components.disassemblers.disassembler import Disassembler, Instruction
 
 
-@final
 class Capstone(Disassembler):
     def __init__(self, arch: int, mode: int) -> None:
-        self.cs = capstone.Cs(arch, mode)
+        self.cs = create_capstone(arch, mode)
 
-    @override
-    def disassemble(self, input: bytes, base: int = 0, **kwargs) -> list[Instruction]:
-        return [
-            Instruction(
-                address=insn.address,
-                size=insn.size,
-                mnemonic=insn.mnemonic,
-                op_str=insn.op_str,
+    def disassemble(self, input: bytes, base=0, **kwargs) -> list[Instruction]:
+        cs_insns = self.cs.disasm(input, base)
+        result: list[Instruction] = []
+        for insn in cs_insns:
+            result.append(
+                Instruction(
+                    address=insn.address,
+                    size=insn.size,
+                    mnemonic=insn.mnemonic,
+                    op_str=insn.op_str,
+                )
             )
-            for insn in self.cs.disasm(input, base)
-        ]
+        return result

@@ -1,43 +1,44 @@
+from __future__ import annotations
+
 import logging
 from abc import ABC, abstractmethod
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from patcherex2.components.allocation_manager import (
+        AllocationManager,
+    )
+    from patcherex2.components.binary_analyzer import BinaryAnalyzer
 
 logger = logging.getLogger(__name__)
 
 
 class FileUpdate(TypedDict):
-    """Bytes staged for writing at an image offset."""
+    """A staged replacement at a file offset."""
 
     offset: int
     content: bytes
 
 
 class ImageBackend(ABC):
-    """Stage edits and write the patched image in its target format."""
+    """Abstract interface for reading, modifying, and emitting an image."""
 
-    file_size: int
-
-    def __init__(self, p, binary_path: str) -> None:
-        self.p = p
+    def __init__(self, binary_path: str, *, file_size: int) -> None:
+        if not isinstance(file_size, int) or file_size < 0:
+            raise ValueError("file_size must be non-negative")
         self.binary_path = binary_path
+        self.file_size = file_size
         self.file_updates: list[FileUpdate] = []
 
     @property
+    @abstractmethod
     def is_position_independent(self) -> bool:
-        return False
+        """Whether addresses in the image may change at load time."""
 
-    def update_binary_content(self, offset: int, new_content: bytes) -> None:
-        """Stage bytes at an image offset and merge compatible overlapping writes."""
+    def _record_file_update(self, offset: int, new_content: bytes) -> None:
         if offset < 0:
             raise ValueError(f"Cannot update a negative file offset: {offset}")
         new_content = bytes(new_content)
-        if logger.isEnabledFor(logging.DEBUG):
-            logger.debug(
-                "Updating offset %#x with %d bytes: %s",
-                offset,
-                len(new_content),
-                new_content.hex(),
-            )
         if not new_content:
             return
 
@@ -65,11 +66,7 @@ class ImageBackend(ABC):
             overlapping_updates.append(update)
 
         if overlapping_updates:
-            update = self._merge_file_updates(
-                offset,
-                new_content,
-                overlapping_updates,
-            )
+            update = self._merge_file_updates(offset, new_content, overlapping_updates)
         else:
             update = FileUpdate(offset=offset, content=new_content)
 
@@ -85,15 +82,10 @@ class ImageBackend(ABC):
         overlapping_updates: list[FileUpdate],
     ) -> FileUpdate:
         new_end = offset + len(new_content)
-        merged_start = min(
-            [offset] + [update["offset"] for update in overlapping_updates]
-        )
+        merged_start = min([offset] + [update["offset"] for update in overlapping_updates])
         merged_end = max(
             [new_end]
-            + [
-                update["offset"] + len(update["content"])
-                for update in overlapping_updates
-            ]
+            + [update["offset"] + len(update["content"]) for update in overlapping_updates]
         )
         merged_content = bytearray(merged_end - merged_start)
         for update in overlapping_updates:
@@ -119,7 +111,6 @@ class ImageBackend(ABC):
             update_end = update_start + len(update["content"])
             overlap_start = max(offset, update_start)
             overlap_end = min(read_end, update_end)
-
             if overlap_start >= overlap_end:
                 continue
             content[overlap_start - offset : overlap_end - offset] = update["content"][
@@ -127,32 +118,50 @@ class ImageBackend(ABC):
             ]
         return bytes(content)
 
-    def mem_addr_to_file_offset(self, addr: int) -> int:
-        return self.p.binary_analyzer.mem_addr_to_file_offset(addr)
+    def mem_addr_to_file_offset(self, addr: int, binary_analyzer: BinaryAnalyzer) -> int:
+        """Map an address to its file offset using the session analyzer."""
+        return binary_analyzer.mem_addr_to_file_offset(addr)
 
     @abstractmethod
-    def _init_memory_analysis(self) -> None:
-        """Register the memory blocks available for allocation."""
+    def finalize(
+        self,
+        allocation_manager: AllocationManager,
+        binary_analyzer: BinaryAnalyzer,
+    ) -> None:
+        """Finalize image metadata after all patches have been applied."""
 
-    @abstractmethod
-    def finalize(self) -> None:
-        """Apply format-specific updates after all patches have run."""
+    def initialize_allocation_manager(
+        self,
+        allocation_manager: AllocationManager,
+    ) -> None:
+        """Populate format-derived allocation state, if the format provides it."""
+        del allocation_manager
 
     @abstractmethod
     def save_binary(self, filename: str | None = None) -> None:
-        """Write the patched image, defaulting to the input path plus .patched."""
+        """Write the finalized image to disk."""
+
+    def update_binary_content(self, offset: int, new_content: bytes) -> None:
+        """Stage bytes for replacement at a file-relative offset."""
+        logger.debug(
+            "Updating offset %s with content (%d bytes) %s",
+            hex(offset),
+            len(new_content),
+            new_content.hex(),
+        )
+        self._record_file_update(offset, new_content)
 
     @abstractmethod
     def get_binary_content(self, offset: int, size: int) -> bytes:
-        """Read up to size bytes at the given image offset, including staged edits."""
+        """Read image bytes with staged updates overlaid."""
 
     def append_to_binary_content(self, new_content: bytes) -> None:
-        """Append bytes to the staged image."""
+        """Append bytes to the file-backed image."""
         self.update_binary_content(self.file_size, new_content)
 
+    @abstractmethod
     def page_alignment(self) -> int:
-        # ELF overrides with max segment p_align
-        return 0x1000
+        """Return the alignment required for newly mapped image data."""
 
     def minimum_memory_address_for_new_segment(self, file_offset: int) -> int | None:
         return None

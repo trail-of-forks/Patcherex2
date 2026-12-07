@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import io
-from typing import override
+from typing import cast, override
 
 import intelhex
 
@@ -9,23 +9,25 @@ from patcherex2.components.image import ImageBackend
 
 
 class IHexImageBackend(ImageBackend):
-    def __init__(self, p, binary_path: str) -> None:
-        super().__init__(p, binary_path)
+    """Backend for an Intel HEX image."""
+
+    def __init__(self, binary_path: str) -> None:
         self._ihex = intelhex.IntelHex(binary_path)
-        self.file_size = self._ihex.maxaddr() + 1
+        super().__init__(binary_path, file_size=cast(int, self._ihex.maxaddr()) + 1)
+
+    @property
+    @override
+    def is_position_independent(self) -> bool:
+        return False
 
     @override
-    def _init_memory_analysis(self) -> None:
-        pass
-
-    @override
-    def finalize(self) -> None:
-        pass
-
-    @override
-    def mem_addr_to_file_offset(self, addr: int) -> int:
-        # IHex updates use logical addresses, not text-file byte offsets.
+    def mem_addr_to_file_offset(self, addr: int, binary_analyzer) -> int:
+        """Intel HEX updates use logical addresses."""
         return addr
+
+    @override
+    def finalize(self, allocation_manager, binary_analyzer) -> None:
+        """Intel HEX updates require no separate metadata finalization."""
 
     @override
     def save_binary(self, filename: str | None = None) -> None:
@@ -58,3 +60,7 @@ class IHexImageBackend(ImageBackend):
             return b""
         original_content = bytes(self._ihex.tobinarray(start=offset, size=read_size))
         return self._overlay_file_updates(offset, original_content)
+
+    @override
+    def page_alignment(self) -> int:
+        return 0x1000

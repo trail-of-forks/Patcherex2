@@ -5,22 +5,47 @@ import logging
 import os
 import struct
 from itertools import pairwise
-from typing import override
+from typing import Annotated, override
 
-from elftools.construct.lib import Container
+from elftools.construct.lib.container import Container
 from elftools.elf.constants import P_FLAGS, SH_FLAGS
+from elftools.elf.dynamic import DynamicSection
 from elftools.elf.elffile import ELFFile
+from pydantic import Field
 
-from patcherex2.components.image import ImageBackend
-
-from ..allocation_managers.allocation_manager import (
+from patcherex2.components.allocation_manager import (
     FileBlock,
     MappedBlock,
     MemoryBlock,
     MemoryFlag,
 )
+from patcherex2.components.image import ImageBackend
+from patcherex2.models import FrozenPatcherexModel
 
 logger = logging.getLogger(__name__)
+
+
+class DynamicRelocationTableInfo(FrozenPatcherexModel):
+    """Dynamic-section metadata describing an ELF REL or RELA table."""
+
+    is_rela: bool
+    address: Annotated[int, Field(ge=0)]
+    size: Annotated[int, Field(ge=0)]
+    entry_size: Annotated[int, Field(gt=0)]
+    relative_count: Annotated[int, Field(ge=0)] | None
+    section: DynamicSection
+
+    @property
+    def address_tag(self) -> str:
+        return "DT_RELA" if self.is_rela else "DT_REL"
+
+    @property
+    def size_tag(self) -> str:
+        return "DT_RELASZ" if self.is_rela else "DT_RELSZ"
+
+    @property
+    def relative_count_tag(self) -> str:
+        return "DT_RELACOUNT" if self.is_rela else "DT_RELCOUNT"
 
 
 def memory_flags_from_elf_segment_flags(segment_flags: int) -> MemoryFlag:
@@ -32,6 +57,16 @@ def memory_flags_from_elf_segment_flags(segment_flags: int) -> MemoryFlag:
         flags |= MemoryFlag.W
     if segment_flags & P_FLAGS.PF_X:
         flags |= MemoryFlag.X
+    return flags
+
+
+def elf_section_flags_from_memory_flags(memory_flags: MemoryFlag) -> int:
+    """Translate mapped-memory permissions into ELF SHF_* bits."""
+    flags = SH_FLAGS.SHF_ALLOC
+    if memory_flags & MemoryFlag.W:
+        flags |= SH_FLAGS.SHF_WRITE
+    if memory_flags & MemoryFlag.X:
+        flags |= SH_FLAGS.SHF_EXECINSTR
     return flags
 
 
@@ -83,24 +118,26 @@ def pack_rel_entry(
 
 
 class ElfImageBackend(ImageBackend):
-    def __init__(self, p, binary_path: str) -> None:
-        super().__init__(p, binary_path)
+    """Backend for an Executable and Linkable Format image."""
+
+    def __init__(self, binary_path: str) -> None:
         with open(binary_path, "rb") as f:
             self.original_binary_content = f.read()
+        super().__init__(
+            binary_path,
+            file_size=len(self.original_binary_content),
+        )
         self._file = io.BytesIO(self.original_binary_content)
         self._elf = ELFFile(self._file)
         self._segments = [segment.header for segment in self._elf.iter_segments()]
         self._sections = [section.header for section in self._elf.iter_sections()]
-
-        self.file_size = os.stat(self.binary_path).st_size
         self.updated_binary_content = self.original_binary_content
         self._pending_dyn_relocs: list[tuple[int, int, int]] = []
-        self._init_memory_analysis()
 
     @override
     def page_alignment(self) -> int:
         # max p_align so new blocks satisfy every existing segment
-        return max((segment["p_align"] for segment in self._segments), default=0x1000)
+        return max(1, max((segment["p_align"] for segment in self._segments), default=0x1000))
 
     @override
     def minimum_memory_address_for_new_segment(self, file_offset: int) -> int | None:
@@ -149,23 +186,18 @@ class ElfImageBackend(ImageBackend):
         return self._elf.header.e_type == "ET_DYN"
 
     @override
-    def mem_addr_to_file_offset(self, addr: int) -> int:
+    def mem_addr_to_file_offset(self, addr: int, binary_analyzer) -> int:
         for segment in self._segments:
             if segment["p_type"] != "PT_LOAD":
                 continue
             start = segment["p_vaddr"]
-            end = start + segment["p_filesz"]
-            if start <= addr < end:
+            if start <= addr < start + segment["p_filesz"]:
                 return segment["p_offset"] + addr - start
         raise ValueError(f"Memory address {hex(addr)} is not mapped to the file")
 
-    def _find_space_between_sections(self) -> None:
+    def _find_space_between_sections(self, allocation_manager) -> None:
         load_segments = sorted(
-            (
-                segment
-                for segment in self._elf.iter_segments()
-                if segment["p_type"] == "PT_LOAD"
-            ),
+            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
             key=lambda x: x["p_offset"],
         )
 
@@ -183,9 +215,7 @@ class ElfImageBackend(ImageBackend):
             segment_file_end = segment["p_offset"] + segment["p_filesz"]
             segment_mem_end = segment["p_vaddr"] + segment["p_memsz"]
             for curr_sec, next_sec in pairwise(alloc_sections):
-                if segment.section_in_segment(curr_sec) and segment.section_in_segment(
-                    next_sec
-                ):
+                if segment.section_in_segment(curr_sec) and segment.section_in_segment(next_sec):
                     gap_file_start = curr_sec["sh_offset"] + curr_sec["sh_size"]
                     gap_file_size = next_sec["sh_offset"] - gap_file_start
                     gap_mem_start = curr_sec["sh_addr"] + curr_sec["sh_size"]
@@ -198,35 +228,31 @@ class ElfImageBackend(ImageBackend):
                     ):
                         flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
                         block = MappedBlock(
-                            gap_file_start,
-                            gap_mem_start,
-                            min(gap_file_size, gap_mem_size),
+                            file_addr=gap_file_start,
+                            addr=gap_mem_start,
+                            size=min(gap_file_size, gap_mem_size),
                             is_free=True,
                             flag=flag,
                         )
-                        self.p.allocation_manager.add_block(block)
+                        allocation_manager.add_block(block)
             for sec in alloc_sections:
                 if segment.section_in_segment(sec):
                     flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
                     block = MappedBlock(
-                        sec["sh_offset"],
-                        sec["sh_addr"],
-                        sec["sh_size"],
+                        file_addr=sec["sh_offset"],
+                        addr=sec["sh_addr"],
+                        size=sec["sh_size"],
                         is_free=False,
                         flag=flag,
                     )
-                    self.p.allocation_manager.add_block(block)
+                    allocation_manager.add_block(block)
 
         # of course also before and after the first and last section in a LOAD segment
         for segment in load_segments:
             segment_file_end = segment["p_offset"] + segment["p_filesz"]
             segment_mem_end = segment["p_vaddr"] + segment["p_memsz"]
             first_sec = next(
-                (
-                    section
-                    for section in alloc_sections
-                    if segment.section_in_segment(section)
-                ),
+                (section for section in alloc_sections if segment.section_in_segment(section)),
                 None,
             )
             last_sec = next(
@@ -245,13 +271,13 @@ class ElfImageBackend(ImageBackend):
                 if gap_mem_size > 0 and gap_file_start > 0:
                     flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
                     block = MappedBlock(
-                        gap_file_start,
-                        gap_mem_start,
-                        min(gap_file_size, gap_mem_size),
+                        file_addr=gap_file_start,
+                        addr=gap_mem_start,
+                        size=min(gap_file_size, gap_mem_size),
                         is_free=True,
                         flag=flag,
                     )
-                    self.p.allocation_manager.add_block(block)
+                    allocation_manager.add_block(block)
             if last_sec:
                 gap_file_start = last_sec["sh_offset"] + last_sec["sh_size"]
                 gap_file_size = segment_file_end - gap_file_start
@@ -265,21 +291,17 @@ class ElfImageBackend(ImageBackend):
                 ):
                     flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
                     block = MappedBlock(
-                        last_sec["sh_offset"] + last_sec["sh_size"],
-                        gap_mem_start,
-                        min(gap_file_size, gap_mem_size),
+                        file_addr=last_sec["sh_offset"] + last_sec["sh_size"],
+                        addr=gap_mem_start,
+                        size=min(gap_file_size, gap_mem_size),
                         is_free=True,
                         flag=flag,
                     )
-                    self.p.allocation_manager.add_block(block)
+                    allocation_manager.add_block(block)
 
-    def _find_space_between_segments(self) -> None:
+    def _find_space_between_segments(self, allocation_manager) -> None:
         load_segments = sorted(
-            (
-                segment
-                for segment in self._elf.iter_segments()
-                if segment["p_type"] == "PT_LOAD"
-            ),
+            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
             key=lambda x: x["p_offset"],
         )
 
@@ -292,48 +314,46 @@ class ElfImageBackend(ImageBackend):
         for curr, next in pairwise(load_segments):
             if next["p_offset"] > (curr["p_offset"] + curr["p_filesz"]):
                 block = FileBlock(
-                    curr["p_offset"] + curr["p_filesz"],
-                    next["p_offset"] - (curr["p_offset"] + curr["p_filesz"]),
+                    addr=curr["p_offset"] + curr["p_filesz"],
+                    size=next["p_offset"] - (curr["p_offset"] + curr["p_filesz"]),
                 )
-                self.p.allocation_manager.add_block(block)
+                allocation_manager.add_block(block)
             gap_start = ((curr["p_vaddr"] + curr["p_memsz"]) + (page - 1)) & ~(page - 1)
             gap_end = next["p_vaddr"] & ~(page - 1)
             if gap_end > gap_start:
-                block = MemoryBlock(gap_start, gap_end - gap_start)
-                self.p.allocation_manager.add_block(block)
+                block = MemoryBlock(addr=gap_start, size=gap_end - gap_start)
+                allocation_manager.add_block(block)
 
-    def _add_end_of_file_block(self) -> None:
+    def _add_end_of_file_block(self, allocation_manager) -> None:
         load_segments = sorted(
-            (
-                segment
-                for segment in self._elf.iter_segments()
-                if segment["p_type"] == "PT_LOAD"
-            ),
+            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
             key=lambda x: x["p_offset"],
         )
 
         if len(load_segments) == 0:
             return
 
-        block = FileBlock(self.file_size, -1)
-        self.p.allocation_manager.add_block(block)
+        block = FileBlock(addr=self.file_size, size=-1)
+        allocation_manager.add_block(block)
 
         addr = load_segments[-1]["p_vaddr"] + load_segments[-1]["p_memsz"]
         # TODO: should we use the max_align of the segments?
-        max_align = max([segment["p_align"] for segment in self._segments] + [0])
+        max_align = self.page_alignment()
         addr = (addr + (max_align - 1)) & ~(max_align - 1)  # round up to max_align
-        block = MemoryBlock(addr, -1)
-        self.p.allocation_manager.add_block(block)
+        block = MemoryBlock(addr=addr, size=-1)
+        allocation_manager.add_block(block)
 
     @override
-    def _init_memory_analysis(self) -> None:
-        self._find_space_between_sections()
-        self._find_space_between_segments()
-        self._add_end_of_file_block()
+    def initialize_allocation_manager(self, allocation_manager) -> None:
+        self._init_memory_analysis(allocation_manager)
+
+    def _init_memory_analysis(self, allocation_manager) -> None:
+        self._find_space_between_sections(allocation_manager)
+        self._find_space_between_segments(allocation_manager)
+        self._add_end_of_file_block(allocation_manager)
 
         logger.debug(
-            "_init_memory_analysis: "
-            + "\n".join(map(str, self.p.allocation_manager.blocks.values()))
+            "_init_memory_analysis: " + "\n".join(map(str, allocation_manager.blocks.values()))
         )
 
         # # Is is possible to extend the existing segment?
@@ -363,44 +383,47 @@ class ElfImageBackend(ImageBackend):
     def add_dynamic_relocations(self, entries) -> None:
         self._pending_dyn_relocs.extend(entries)
 
-    def _scan_dynamic_rel_tags(self):
+    def _scan_dynamic_rel_tags(self) -> DynamicRelocationTableInfo:
         """Locate DT_REL[A]/DT_REL[A]SZ/DT_REL[A]ENT and report whether
         the binary uses Rel or Rela format. Raises if .dynamic or the
         relocation tag is missing."""
         dyn_section = self._elf.get_section_by_name(".dynamic")
-        if dyn_section is None:
-            raise RuntimeError(
+        if not isinstance(dyn_section, DynamicSection):
+            # This reports missing ELF state, not an invalid caller-supplied type.
+            raise RuntimeError(  # noqa: TRY004
                 "binary has no .dynamic section; can't add dynamic relocations"
             )
-        info = {
-            "is_rela": False,
-            "addr": None,
-            "size": 0,
-            "ent": 0,
-            "count": None,
-            "section": dyn_section,
-        }
+        is_rela = False
+        address = None
+        size = 0
+        entry_size = 0
+        relative_count = None
         for tag in dyn_section.iter_tags():
             t = tag.entry.d_tag
             v = tag.entry.d_val
             if t == "DT_REL":
-                info["addr"] = v
+                address = v
             elif t == "DT_RELA":
-                info["addr"] = v
-                info["is_rela"] = True
+                address = v
+                is_rela = True
             elif t in ("DT_RELSZ", "DT_RELASZ"):
-                info["size"] = v
+                size = v
             elif t in ("DT_RELENT", "DT_RELAENT"):
-                info["ent"] = v
+                entry_size = v
             elif t in ("DT_RELCOUNT", "DT_RELACOUNT"):
-                info["count"] = v
-        if info["addr"] is None:
-            raise RuntimeError(
-                "binary has no DT_REL/DT_RELA tag; can't add dynamic relocations"
-            )
-        return info
+                relative_count = v
+        if address is None:
+            raise RuntimeError("binary has no DT_REL/DT_RELA tag; can't add dynamic relocations")
+        return DynamicRelocationTableInfo(
+            is_rela=is_rela,
+            address=address,
+            size=size,
+            entry_size=entry_size,
+            relative_count=relative_count,
+            section=dyn_section,
+        )
 
-    def _emit_dynamic_relocations(self) -> None:
+    def _emit_dynamic_relocations(self, allocation_manager, binary_analyzer) -> None:
         """Build a fresh REL/RELA table containing existing entries plus
         our additions, place it in a newly allocated R block, and repoint
         DT_REL[A] + DT_REL[A]SZ in .dynamic."""
@@ -411,12 +434,13 @@ class ElfImageBackend(ImageBackend):
         is_le = self._elf.little_endian
         is_mips64 = is_64 and self._elf.header.e_machine == "EM_MIPS"
         info = self._scan_dynamic_rel_tags()
-        is_rela = info["is_rela"]
+        is_rela = info.is_rela
         entry_size = (3 if is_rela else 2) * (8 if is_64 else 4)
-        if info["ent"] and info["ent"] != entry_size:
-            raise RuntimeError(f"DT_REL[A]ENT={info['ent']} != computed {entry_size}")
-        existing_file_off = self.mem_addr_to_file_offset(info["addr"])
-        existing_bytes = self.get_binary_content(existing_file_off, info["size"])
+        if info.entry_size and info.entry_size != entry_size:
+            raise RuntimeError(f"DT_REL[A]ENT={info.entry_size} != computed {entry_size}")
+
+        existing_file_off = self.mem_addr_to_file_offset(info.address, binary_analyzer)
+        existing_bytes = self.get_binary_content(existing_file_off, info.size)
 
         new_bytes = b"".join(
             pack_rel_entry(off, r_info, is_64, is_le, is_rela, is_mips64, addend=addend)
@@ -424,54 +448,98 @@ class ElfImageBackend(ImageBackend):
         )
         # Prepend new RELATIVE entries so they extend the DT_REL[A]COUNT prefix.
         combined = new_bytes + existing_bytes
-        new_block = self.p.allocation_manager.allocate(
-            len(combined), align=entry_size, flag=MemoryFlag.R
-        )
+        new_block = allocation_manager.allocate(len(combined), align=entry_size, flag=MemoryFlag.R)
         self.update_binary_content(new_block.file_addr, combined)
 
         # Patch DT_REL[A], DT_REL[A]SZ, and DT_REL[A]COUNT in-place.
         end = "<" if is_le else ">"
         word_fmt = "Q" if is_64 else "I"
-        target_addr_tag = "DT_RELA" if is_rela else "DT_REL"
-        target_size_tag = "DT_RELASZ" if is_rela else "DT_RELSZ"
-        target_count_tag = "DT_RELACOUNT" if is_rela else "DT_RELCOUNT"
         new_entries_count = len(self._pending_dyn_relocs)
         ent_bytes = (8 if is_64 else 4) * 2
-        dyn_file_off = info["section"]["sh_offset"]
-        for i, tag in enumerate(info["section"].iter_tags()):
-            if tag.entry.d_tag == target_addr_tag:
+        dyn_file_off = info.section["sh_offset"]
+        for i, tag in enumerate(info.section.iter_tags()):
+            if tag.entry.d_tag == info.address_tag:
                 new_val = new_block.mem_addr
-            elif tag.entry.d_tag == target_size_tag:
+            elif tag.entry.d_tag == info.size_tag:
                 new_val = len(combined)
-            elif tag.entry.d_tag == target_count_tag and info["count"] is not None:
-                new_val = info["count"] + new_entries_count
+            elif tag.entry.d_tag == info.relative_count_tag and info.relative_count is not None:
+                new_val = info.relative_count + new_entries_count
             else:
                 continue
             val_off = dyn_file_off + i * ent_bytes + (8 if is_64 else 4)
-            self.update_binary_content(
-                val_off, struct.pack(f"{end}{word_fmt}", new_val)
-            )
+            self.update_binary_content(val_off, struct.pack(f"{end}{word_fmt}", new_val))
 
         logger.debug(
             f"Wrote {len(self._pending_dyn_relocs)} new dynamic relocations; "
             f".rel{'a' if is_rela else ''}.dyn moved to {hex(new_block.mem_addr)} size {len(combined)}"
         )
 
-    @override
-    def finalize(self) -> None:
-        self._emit_dynamic_relocations()
-        self.p.allocation_manager.finalize()
+    @classmethod
+    def _merge_adjacent_load_segments(cls, segments: list[Container]) -> list[Container]:
+        while True:
+            merged = cls._merge_one_pass(segments)
+            if merged == segments:
+                return merged
+            segments = merged
 
-        if len(self.p.allocation_manager.new_mapped_blocks) == 0:
+    @classmethod
+    def _merge_one_pass(cls, segments: list[Container]) -> list[Container]:
+        merged = []
+        index = 0
+        while index < len(segments):
+            if index + 1 == len(segments):
+                merged.append(segments[index])
+                break
+            previous = segments[index]
+            following = segments[index + 1]
+            if cls._segments_can_merge(previous, following):
+                merged.append(cls._merge_segments(previous, following))
+                index += 2
+            else:
+                merged.append(previous)
+                index += 1
+        return merged
+
+    @staticmethod
+    def _segments_can_merge(previous: Container, following: Container) -> bool:
+        return (
+            previous["p_type"] == following["p_type"] == "PT_LOAD"
+            and previous["p_filesz"] == previous["p_memsz"]
+            and previous["p_offset"] + previous["p_filesz"] == following["p_offset"]
+            and previous["p_vaddr"] + previous["p_memsz"] == following["p_vaddr"]
+            and previous["p_paddr"] + previous["p_filesz"] == following["p_paddr"]
+            and previous["p_flags"] == following["p_flags"]
+            and previous["p_align"] == following["p_align"]
+        )
+
+    @staticmethod
+    def _merge_segments(previous: Container, following: Container) -> Container:
+        return Container(
+            p_type="PT_LOAD",
+            p_offset=previous["p_offset"],
+            p_filesz=following["p_offset"] + following["p_filesz"] - previous["p_offset"],
+            p_vaddr=previous["p_vaddr"],
+            p_paddr=previous["p_paddr"],
+            p_memsz=following["p_vaddr"] + following["p_memsz"] - previous["p_vaddr"],
+            p_flags=previous["p_flags"],
+            p_align=previous["p_align"],
+        )
+
+    @override
+    def finalize(self, allocation_manager, binary_analyzer) -> None:
+        self._emit_dynamic_relocations(allocation_manager, binary_analyzer)
+        allocation_manager.finalize()
+
+        if len(allocation_manager.new_mapped_blocks) == 0:
             return
 
         load_segment_count = len(
             [segment for segment in self._segments if segment["p_type"] == "PT_LOAD"]
         )
-        max_align = max([segment["p_align"] for segment in self._segments] + [0])
+        max_align = self.page_alignment()
 
         # create new load segment for each new mapped block
-        for block in self.p.allocation_manager.new_mapped_blocks:
+        for block in allocation_manager.new_mapped_blocks:
             self._segments.append(
                 Container(
                     p_type="PT_LOAD",
@@ -485,65 +553,12 @@ class ElfImageBackend(ImageBackend):
                 )
             )
 
-        # sort segments by p_offset
-        self._segments = sorted(self._segments, key=lambda x: x["p_offset"])
-
-        # try to merge load segments if they are adjacent and have the same flags and same alignment
-        # new size = sum of sizes of the two segments + gap between them
-        while True:
-            new_segments = []
-            i = 0
-            while i < len(self._segments) - 1:
-                prev_seg = self._segments[i]
-                next_seg = self._segments[i + 1]
-                if (
-                    prev_seg["p_type"] == next_seg["p_type"] == "PT_LOAD"
-                    and prev_seg["p_offset"] + prev_seg["p_filesz"]
-                    == next_seg["p_offset"]
-                    and prev_seg["p_vaddr"] + prev_seg["p_memsz"] == next_seg["p_vaddr"]
-                    and prev_seg["p_flags"] == next_seg["p_flags"]
-                    and prev_seg["p_align"] == next_seg["p_align"]
-                ):
-                    new_segments.append(
-                        Container(
-                            p_type="PT_LOAD",
-                            p_offset=prev_seg["p_offset"],
-                            p_filesz=prev_seg["p_filesz"]
-                            + next_seg["p_filesz"]
-                            + (
-                                next_seg["p_offset"]
-                                - (prev_seg["p_offset"] + prev_seg["p_filesz"])
-                            ),
-                            p_vaddr=prev_seg["p_vaddr"],
-                            p_paddr=prev_seg["p_paddr"],
-                            p_memsz=prev_seg["p_memsz"]
-                            + next_seg["p_memsz"]
-                            + (
-                                next_seg["p_vaddr"]
-                                - (prev_seg["p_vaddr"] + prev_seg["p_memsz"])
-                            ),
-                            p_flags=prev_seg["p_flags"],
-                            p_align=prev_seg["p_align"],
-                        )
-                    )
-                    i += 2
-                else:
-                    new_segments.append(prev_seg)
-                    i += 1
-            if i == len(self._segments) - 1:
-                new_segments.append(self._segments[i])
-            if new_segments == self._segments:
-                break
-            self._segments = new_segments
+        self._segments = self._merge_adjacent_load_segments(
+            sorted(self._segments, key=lambda segment: segment["p_offset"])
+        )
 
         if (
-            len(
-                [
-                    segment
-                    for segment in self._segments
-                    if segment["p_type"] == "PT_LOAD"
-                ]
-            )
+            len([segment for segment in self._segments if segment["p_type"] == "PT_LOAD"])
             <= load_segment_count
         ):
             self._segments = self._order_program_headers(self._segments)
@@ -551,13 +566,11 @@ class ElfImageBackend(ImageBackend):
             new_phdr = b""
             for segment in self._segments:
                 new_phdr += self._elf.structs.Elf_Phdr.build(segment)
-            self.p.binfmt_tool.update_binary_content(
-                self._elf.header["e_phoff"], new_phdr
-            )
+            self.update_binary_content(self._elf.header["e_phoff"], new_phdr)
             ehdr = self._elf.header
             ehdr["e_phnum"] = len(self._segments)
             new_ehdr = self._elf.structs.Elf_Ehdr.build(ehdr)
-            self.p.binfmt_tool.update_binary_content(0, new_ehdr)
+            self.update_binary_content(0, new_ehdr)
         else:
             # create new load segment for phdr (values are undetermined yet)
             phdr_load_segment = Container(
@@ -584,10 +597,7 @@ class ElfImageBackend(ImageBackend):
                         (
                             # start of the segment, round down to multiple of max_align
                             (segment["p_vaddr"] - first_load_segment["p_vaddr"])
-                            - (
-                                (segment["p_vaddr"] - first_load_segment["p_vaddr"])
-                                % max_align
-                            ),
+                            - ((segment["p_vaddr"] - first_load_segment["p_vaddr"]) % max_align),
                             # end of the segment, round up to multiple of max_align
                             (
                                 segment["p_vaddr"]
@@ -600,15 +610,15 @@ class ElfImageBackend(ImageBackend):
                             * max_align,
                         )
                     )
-            load_segments_rounded = self._merge_overlapping_ranges(
-                load_segments_rounded
-            )
+            if first_load_segment is None:
+                raise RuntimeError("ELF image has no PT_LOAD segment")
+            load_segments_rounded = self._merge_overlapping_ranges(load_segments_rounded)
 
             for prev_seg, next_seg in pairwise(load_segments_rounded):
                 # TODO: should we use the max_align of the segments?
-                potential_base = (
-                    max(prev_seg[1], self.p.binfmt_tool.file_size) + (max_align - 1)
-                ) & ~(max_align - 1)  # round up to max_align
+                potential_base = (max(prev_seg[1], self.file_size) + (max_align - 1)) & ~(
+                    max_align - 1
+                )  # round up to max_align
                 if next_seg[0] - potential_base > self._elf.header["e_phentsize"] * len(
                     self._segments
                 ):  # if there is space between segments, put phdr here
@@ -620,23 +630,19 @@ class ElfImageBackend(ImageBackend):
                 ]  # otherwise put it after the last load segment
             # this is to workaround a weird issue in the dynamic linker of glibc
             # we want to make sure p_vaddr (phdr_start) == p_offset (len(ncontent))
-            if phdr_start <= self.p.binfmt_tool.file_size:
+            if phdr_start <= self.file_size:
                 # TODO: should we use the max_align of the segments?
                 # p_vaddr <= p_offset: pad the file (p_offset) to page size, and let p_vaddr = p_offset
-                self.p.binfmt_tool.file_size = (
-                    self.p.binfmt_tool.file_size + (max_align - 1)
-                ) & ~(max_align - 1)  # round up to max_align
-                phdr_start = self.p.binfmt_tool.file_size
+                self.file_size = (self.file_size + (max_align - 1)) & ~(
+                    max_align - 1
+                )  # round up to max_align
+                phdr_start = self.file_size
 
             # update phdr segment and its corresponding load segment
             for segment in self._segments:
                 if segment["p_type"] == "PT_PHDR" or segment == phdr_load_segment:
-                    segment["p_filesz"] = self._elf.header["e_phentsize"] * len(
-                        self._segments
-                    )
-                    segment["p_memsz"] = self._elf.header["e_phentsize"] * len(
-                        self._segments
-                    )
+                    segment["p_filesz"] = self._elf.header["e_phentsize"] * len(self._segments)
+                    segment["p_memsz"] = self._elf.header["e_phentsize"] * len(self._segments)
                     segment["p_offset"] = phdr_start
                     segment["p_vaddr"] = phdr_start + first_load_segment["p_vaddr"]
                     segment["p_paddr"] = phdr_start + first_load_segment["p_vaddr"]
@@ -647,13 +653,13 @@ class ElfImageBackend(ImageBackend):
             new_phdr = b""
             for segment in self._segments:
                 new_phdr += self._elf.structs.Elf_Phdr.build(segment)
-            self.p.binfmt_tool.update_binary_content(phdr_start, new_phdr)
+            self.update_binary_content(phdr_start, new_phdr)
 
             ehdr = self._elf.header
             ehdr["e_phnum"] = len(self._segments)
             ehdr["e_phoff"] = phdr_start
             new_ehdr = self._elf.structs.Elf_Ehdr.build(ehdr)
-            self.p.binfmt_tool.update_binary_content(0, new_ehdr)
+            self.update_binary_content(0, new_ehdr)
 
     @override
     def save_binary(self, filename: str | None = None) -> None:
@@ -676,7 +682,7 @@ class ElfImageBackend(ImageBackend):
     @override
     def get_binary_content(self, offset: int, size: int) -> bytes:
         read_size = self._read_size(offset, size)
-        original_content = self.original_binary_content[
-            offset : offset + read_size
-        ].ljust(read_size, b"\x00")
+        original_content = self.original_binary_content[offset : offset + read_size].ljust(
+            read_size, b"\x00"
+        )
         return self._overlay_file_updates(offset, original_content)
