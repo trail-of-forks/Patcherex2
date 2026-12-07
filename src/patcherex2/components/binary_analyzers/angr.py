@@ -3,8 +3,8 @@ from __future__ import annotations
 import logging
 import traceback
 from bisect import bisect_right
-from collections.abc import Iterator
-from typing import final, override
+from collections.abc import Callable, Iterator, Mapping
+from typing import Any, final, override
 
 import angr
 from archinfo import ArchARM
@@ -22,11 +22,19 @@ logger = logging.getLogger(__name__)
 
 @final
 class AngrAnalyzer(BinaryAnalyzer):
-    def __init__(self, binary_path: str, **kwargs) -> None:
+    def __init__(
+        self,
+        binary_path: str,
+        *,
+        angr_cfg_kwargs: Mapping[str, Any]
+        | Callable[[angr.Project], Mapping[str, Any]]
+        | None = None,
+        **kwargs,
+    ) -> None:
         self.binary_path = binary_path
         # self.use_pickle = kwargs.pop("use_pickle", False) # TODO: implement this
         self.angr_kwargs = kwargs.pop("angr_kwargs", {})
-        self.angr_cfg_kwargs = kwargs.pop("angr_cfg_kwargs", {})
+        self.angr_cfg_kwargs = {} if angr_cfg_kwargs is None else angr_cfg_kwargs
         self._p = None
         self._cfg = None
         self._load_base = None
@@ -65,10 +73,13 @@ class AngrAnalyzer(BinaryAnalyzer):
     def cfg(self) -> angr.analyses.cfg.cfg_fast.CFGFast:
         if self._cfg is None:
             logger.info("Generating CFG with angr")
-            if "normalize" not in self.angr_cfg_kwargs:
-                # NOTE: This will split basic blocks if another block jumps to the middle of the block
-                self.angr_cfg_kwargs["normalize"] = True
-            self._cfg = self.p.analyses.CFGFast(**self.angr_cfg_kwargs)
+            project = self.p
+            options = self.angr_cfg_kwargs
+            cfg_options = dict(
+                options if isinstance(options, Mapping) else options(project)
+            )
+            cfg_options.setdefault("normalize", True)
+            self._cfg = project.analyses.CFGFast(**cfg_options)
             logger.info("Generated CFG with angr")
         return self._cfg
 

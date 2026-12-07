@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from .targets import Target
 
@@ -20,7 +21,7 @@ class Patcherex:
         binary_path: str,
         target_cls: type[Target] | None = None,
         target_opts: dict[str, str] | None = None,
-        components_opts: dict[str, dict[str, str]] | None = None,
+        components_opts: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         """
         Constructor.
