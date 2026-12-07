@@ -21,7 +21,7 @@ from ..components.allocation_managers.allocation_manager import (
 )
 from ..components.archinfo.ppc import PpcInfo
 from ..components.assemblers.keystone import Keystone, keystone
-from ..components.binary_analyzers.angr import AngrAnalyzer
+from ..components.binary_analyzer.angr import AngrAnalyzer
 from ..components.compilers.clang import Clang
 from ..components.disassemblers.capstone import Capstone, capstone
 from ..components.utils.utils import Utils

@@ -13,7 +13,7 @@ import cle
 from elftools.elf import enums
 from elftools.elf.elffile import ELFFile
 
-from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
+from patcherex2.components.binary_analyzer import symbol_addresses
 
 logger = logging.getLogger(__name__)
 

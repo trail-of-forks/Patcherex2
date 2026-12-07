@@ -1,6 +1,6 @@
-from ..components.binary_analyzers.angr import AngrAnalyzer
-from ..components.binary_analyzers.ghidra import GhidraAnalyzer
-from ..components.binary_analyzers.ida import IDAAnalyzer
+from ..components.binary_analyzer.angr import AngrAnalyzer
+from ..components.binary_analyzer.ghidra import GhidraAnalyzer
+from ..components.binary_analyzer.ida import IDAAnalyzer
 from ..components.compilers.llvm_recomp import LLVMRecomp
 from .elf_amd64_linux import ElfAmd64Linux
 

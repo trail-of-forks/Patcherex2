@@ -41,6 +41,14 @@ Each backend reads the staged bytes and writes the result in its own format.
 
 If your target requires custom components not provided by Patcherex2, you can define new component classes that inherit from the respective base component classes. These custom components should implement the necessary methods to support your target's specific needs.
 
+### Binary analyzer imports
+
+Import the analyzer interface with
+`from patcherex2.components.binary_analyzer import BinaryAnalyzer`.
+The angr, Ghidra, and IDA implementations live in the `angr`, `ghidra`,
+and `ida` submodules of that package. Update custom target imports that use
+the former `patcherex2.components.binary_analyzers` path.
+
 ## Registering the New Target
 
 Once you have defined your target class, Patcherex2 will automatically register it if it is defined before creating a Patcherex2 instance (`p = Patcherex("/path/to/bin")`). `Target.detect` calls each registered target’s `detect_target(binary_path)` predicate in registration order and constructs the first match.

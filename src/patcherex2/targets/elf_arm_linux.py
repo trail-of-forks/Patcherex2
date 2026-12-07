@@ -3,9 +3,9 @@ from patcherex2.components.image.elf import ElfImageBackend
 from ..components.allocation_managers.allocation_manager import AllocationManager
 from ..components.archinfo.arm import ArmInfo
 from ..components.assemblers.keystone_arm import KeystoneArm
-from ..components.binary_analyzers.angr import AngrAnalyzer
-from ..components.binary_analyzers.ghidra import GhidraAnalyzer
-from ..components.binary_analyzers.ida import IDAAnalyzer
+from ..components.binary_analyzer.angr import AngrAnalyzer
+from ..components.binary_analyzer.ghidra import GhidraAnalyzer
+from ..components.binary_analyzer.ida import IDAAnalyzer
 from ..components.compilers.clang_arm import ClangArm
 from ..components.disassemblers.capstone_arm import CapstoneArm
 from ..components.utils.utils import Utils

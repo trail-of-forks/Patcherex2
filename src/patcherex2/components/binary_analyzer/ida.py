@@ -5,13 +5,12 @@ import os
 from collections.abc import Iterator
 from typing import final, override
 
-from patcherex2.components.binary_analyzers.symbol import (
+from patcherex2.components.binary_analyzer import BinaryAnalyzer
+from patcherex2.components.binary_analyzer.symbol import (
     ExternalSymbol,
     MappedSymbol,
     Symbol,
 )
-
-from .binary_analyzer import BinaryAnalyzer
 
 logger = logging.getLogger(__name__)
 

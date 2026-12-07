@@ -11,8 +11,8 @@ from ..components.allocation_managers.allocation_manager import (
 from ..components.archinfo.sparc import SparcInfo
 from ..components.assemblers.bcc import Bcc as BccAssembler
 from ..components.assemblers.keystone_sparc import KeystoneSparc, keystone
-from ..components.binary_analyzers.angr import AngrAnalyzer
-from ..components.binary_analyzers.ghidra import GhidraAnalyzer
+from ..components.binary_analyzer.angr import AngrAnalyzer
+from ..components.binary_analyzer.ghidra import GhidraAnalyzer
 from ..components.compilers.bcc import Bcc as BccCompiler
 from ..components.disassemblers.capstone import Capstone, capstone
 from ..components.utils.utils import Utils

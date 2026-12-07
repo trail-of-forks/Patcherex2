@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from patcherex2.components.binary_analyzers.angr import AngrAnalyzer
+from patcherex2.components.binary_analyzer.angr import AngrAnalyzer
 
 
 @pytest.mark.parametrize("supplied", [{}, {"normalize": False}])

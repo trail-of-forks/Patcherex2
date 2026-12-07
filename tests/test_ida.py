@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from patcherex2.components.binary_analyzers.ida import IDAAnalyzer
+from patcherex2.components.binary_analyzer.ida import IDAAnalyzer
 
 
 def test_unused_function_scan_iterates_function_indexes():

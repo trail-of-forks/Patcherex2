@@ -3,10 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from patcherex2.components.binary_analyzers.binary_analyzer import (
+from patcherex2.components.binary_analyzer import (
     UnknownInstructionModeError,
 )
-from patcherex2.components.binary_analyzers.ghidra import GhidraAnalyzer
+from patcherex2.components.binary_analyzer.ghidra import GhidraAnalyzer
 
 
 class FakeAddress:

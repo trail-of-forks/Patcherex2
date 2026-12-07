@@ -3,10 +3,10 @@ from types import SimpleNamespace
 import pytest
 from archinfo import ArchARM, Endness
 
-from patcherex2.components.binary_analyzers.angr import AngrAnalyzer
-from patcherex2.components.binary_analyzers.binary_analyzer import (
+from patcherex2.components.binary_analyzer import (
     UnknownInstructionModeError,
 )
+from patcherex2.components.binary_analyzer.angr import AngrAnalyzer
 
 
 class FakeSymbol:

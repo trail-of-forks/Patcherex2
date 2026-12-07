@@ -5,7 +5,7 @@ import pytest
 
 from patcherex2.components.assemblers.assembler import UnresolvedSymbolError
 from patcherex2.components.assemblers.keystone import Keystone
-from patcherex2.components.binary_analyzers.symbol import MappedSymbol
+from patcherex2.components.binary_analyzer.symbol import MappedSymbol
 
 
 @pytest.fixture

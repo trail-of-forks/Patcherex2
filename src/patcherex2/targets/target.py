@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     )
     from patcherex2.components.archinfo.base import ArchInfo
     from patcherex2.components.assemblers.assembler import Assembler
-    from patcherex2.components.binary_analyzers.binary_analyzer import BinaryAnalyzer
+    from patcherex2.components.binary_analyzer import BinaryAnalyzer
     from patcherex2.components.compilers.compiler import Compiler
     from patcherex2.components.disassemblers.disassembler import Disassembler
     from patcherex2.components.image import ImageBackend

@@ -9,13 +9,15 @@ from typing import Any, final, override
 import angr
 from archinfo import ArchARM
 
-from patcherex2.components.binary_analyzers.symbol import (
+from patcherex2.components.binary_analyzer import (
+    BinaryAnalyzer,
+    UnknownInstructionModeError,
+)
+from patcherex2.components.binary_analyzer.symbol import (
     ExternalSymbol,
     MappedSymbol,
     Symbol,
 )
-
-from .binary_analyzer import BinaryAnalyzer, UnknownInstructionModeError
 
 logger = logging.getLogger(__name__)
 

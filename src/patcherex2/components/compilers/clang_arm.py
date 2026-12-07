@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import final, override
 
-from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
+from patcherex2.components.binary_analyzer import symbol_addresses
 
 from .compiler import Compiler
 
