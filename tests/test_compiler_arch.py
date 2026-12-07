@@ -59,6 +59,21 @@ RECOMP_TARGETS = [
 ]
 
 
+@pytest.mark.parametrize("target_cls,binary", TARGETS)
+def test_detect_target_from_binary(target_cls, binary):
+    path = os.path.join(BIN_LOCATION, binary)
+    target = Target.detect(None, path)
+    assert type(target) is target_cls
+    assert target.binary_path == path
+
+
+def test_detect_unknown_binary(tmp_path):
+    path = tmp_path / "unknown.bin"
+    path.write_bytes(b"unknown format")
+    with pytest.raises(ValueError, match="Unknown target"):
+        Target.detect(None, str(path))
+
+
 def binary_arch(path):
     with open(path, "rb") as binary:
         elf = ELFFile(binary)

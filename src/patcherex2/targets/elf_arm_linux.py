@@ -13,7 +13,7 @@ from .target import Target
 
 class ElfArmLinux(Target):
     @staticmethod
-    def detect_target(binary_path):
+    def detect_target(binary_path: str) -> bool:
         with open(binary_path, "rb") as f:
             magic = f.read(0x14)
             if magic.startswith(b"\x7fELF") and magic.startswith(

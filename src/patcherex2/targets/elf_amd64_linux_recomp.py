@@ -7,7 +7,7 @@ from .elf_amd64_linux import ElfAmd64Linux
 
 class ElfAmd64LinuxRecomp(ElfAmd64Linux):
     @staticmethod
-    def detect_target(binary_path):
+    def detect_target(binary_path: str) -> bool:
         return False
 
     def get_compiler(self, compiler):

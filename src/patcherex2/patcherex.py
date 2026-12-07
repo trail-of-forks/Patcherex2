@@ -36,7 +36,7 @@ class Patcherex:
             components_opts = {}
         self.binary_path = binary_path
         if target_cls is None:
-            self.target = Target.detect_target(self, binary_path)
+            self.target = Target.detect(self, binary_path)
         else:
             self.target = target_cls(self, binary_path)
 

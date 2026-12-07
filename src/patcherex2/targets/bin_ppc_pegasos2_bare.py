@@ -95,7 +95,7 @@ class BarePpcBinary(Binary):
 
 class BinPpcPegasos2Bare(Target):
     @staticmethod
-    def detect_target(binary_path):
+    def detect_target(binary_path: str) -> bool:
         return False
 
     def get_assembler(self, assembler):
