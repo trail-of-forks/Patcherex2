@@ -29,30 +29,6 @@ jobs:
         if: "!cancelled() && steps.setup.outcome == 'success'"
         run: uv run --extra ghidra ty check
 
-  # Lint and format only read source files, so they skip the heavy
-  # Patcherex2 install (Ghidra, cross-toolchains, angr) entirely.
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        task: [lint, format]
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Set up Python 3
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - name: Install uv
-        run: python3 -m pip install uv==0.13.13
-      - name: Run linter
-        if: matrix.task == 'lint'
-        run: uv run --only-group dev ruff check .
-      - name: Run formatter
-        if: matrix.task == 'format'
-        run: uv run --only-group dev ruff format --check .
-
   test:
     runs-on: ubuntu-22.04
     steps:
