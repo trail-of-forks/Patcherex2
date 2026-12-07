@@ -17,7 +17,7 @@ class NyxstoneAssemblyBackend(AssemblyBackend):
         features: str = "",
     ) -> None:
         try:
-            import nyxstone  # ty: ignore[unresolved-import]  # Optional backend.
+            import nyxstone  # ty: ignore[import-not-found]  # Optional backend.
         except ModuleNotFoundError as error:
             if error.name != "nyxstone":
                 raise

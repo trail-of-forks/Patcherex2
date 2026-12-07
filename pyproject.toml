@@ -1,12 +1,13 @@
 [build-system]
-requires = ["setuptools>=64", "setuptools-scm>=8"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling==1.33.0", "hatch-vcs==0.5.0"]
+build-backend = "hatchling.build"
 
 [project]
 name = "patcherex2"
 dynamic = ["version"]
 requires-python = ">=3.13"
 readme = "README.md"
+license-files = ["LICENSE"]
 dependencies = [
     "angr",
     "pyelftools",
@@ -25,6 +26,7 @@ nyxstone = ["nyxstone==0.1.9"]
 all = ["patcherex2[ghidra,ida,nyxstone]"]
 
 [dependency-groups]
+dev = ["ruff==0.17.6", "ty==0.0.113"]
 test = ["pytest==9.2.0"]
 
 [project.urls]
@@ -32,16 +34,28 @@ test = ["pytest==9.2.0"]
 "Source" = "https://github.com/purseclab/Patcherex2"
 "Tracker" = "https://github.com/purseclab/Patcherex2/issues"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+dist_name = "patcherex2"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/uv.lock"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/patcherex2"]
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
+[tool.ty.src]
+include = ["src"]
 
 [tool.ruff]
 line-length = 100
-exclude = ["examples"]
+extend-exclude = ["examples"]
 
 [tool.ruff.lint]
 extend-select = ["I", "N", "UP", "B"]
 ignore = ["RUF012"]
-
-[tool.setuptools_scm]
-# empty

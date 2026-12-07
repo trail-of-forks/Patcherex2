@@ -77,6 +77,19 @@ and [target guide](https://purseclab.github.io/Patcherex2/advanced_usages/add_ne
 for more detail.
 
 
+## Development
+
+Use Python 3.13 and uv to run the project checks:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run --extra ghidra ty check
+uv build
+```
+
+Package versions are derived from Git tags and commits on both local and release builds.
+
 ## Documentation
 General documentation and API reference for Patcherex2 can be found at [purseclab.github.io/Patcherex2](https://purseclab.github.io/Patcherex2/).
 

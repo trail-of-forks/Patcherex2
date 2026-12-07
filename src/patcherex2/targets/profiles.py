@@ -588,8 +588,8 @@ def _riscv_nyxstone_assembler(symbol_resolver: SymbolResolver) -> Assembler:
 
 def _riscv_keystone_assembler(symbol_resolver: SymbolResolver) -> Assembler:
     backend = KeystoneAssemblyBackend(
-        keystone.KS_ARCH_RISCV,  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
-        keystone.KS_MODE_RISCV32,  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+        keystone.KS_ARCH_RISCV,  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+        keystone.KS_MODE_RISCV32,  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
     )
     return Assembler(symbol_resolver, backend)
 

@@ -6,7 +6,7 @@ from patcherex2.components.disassemblers.disassembler import Disassembler, Instr
 class Nyxstone(Disassembler):
     def __init__(self, target_triple: str, cpu: str = "", features: str = ""):
         try:
-            import nyxstone  # ty: ignore[unresolved-import]  # Optional backend.
+            import nyxstone  # ty: ignore[import-not-found]  # Optional backend.
         except ModuleNotFoundError as error:
             if error.name != "nyxstone":
                 raise

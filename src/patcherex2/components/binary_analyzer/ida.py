@@ -167,7 +167,7 @@ class IDAAnalyzer(BinaryAnalyzer):
     ) -> Generator[IDAAnalyzer]:
         """Open a binary with IDAlib and close its database after analysis."""
         # IDAlib requires idapro to be imported before any IDAPython module.
-        import idapro  # ty: ignore[unresolved-import]  # Optional IDA runtime.
+        import idapro  # ty: ignore[import-not-found]  # Optional IDA runtime.
 
         arguments = None if processor is None else f"-p{processor}"
         status = idapro.open_database(binary_path, True, arguments)
@@ -175,18 +175,18 @@ class IDAAnalyzer(BinaryAnalyzer):
             raise RuntimeError(f"IDA failed to open and analyze {binary_path!r} (status {status})")
 
         try:
-            import ida_bytes  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_funcs  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_gdl  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_ida  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_idaapi  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_idp  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_loader  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_nalt  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_name  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_segment  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import ida_segregs  # ty: ignore[unresolved-import]  # Provided by IDAlib.
-            import idautils  # ty: ignore[unresolved-import]  # Provided by IDAlib.
+            import ida_bytes  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_funcs  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_gdl  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_ida  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_idaapi  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_idp  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_loader  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_nalt  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_name  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_segment  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import ida_segregs  # ty: ignore[import-not-found]  # Provided by IDAlib.
+            import idautils  # ty: ignore[import-not-found]  # Provided by IDAlib.
 
             yield cls(
                 ida_name=ida_name,
