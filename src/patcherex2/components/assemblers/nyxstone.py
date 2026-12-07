@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import logging
+from typing import final, override
 
 import nyxstone
 
@@ -7,6 +10,7 @@ from .assembler import Assembler
 logger = logging.getLogger(__name__)
 
 
+@final
 class Nyxstone(Assembler):
     def __init__(
         self, p, target_triple: str, cpu: str = "", features: str = ""
@@ -17,7 +21,8 @@ class Nyxstone(Assembler):
         self.features = features
         self.ns = nyxstone.Nyxstone(target_triple, cpu, features)
 
-    def _assemble(self, code: str, base=0, **kwargs) -> bytes:
+    @override
+    def _assemble(self, code: str, base: int = 0, **kwargs) -> bytes:
         symbols = {}
         if self.target_triple == "riscv32":
             for line in code.splitlines():

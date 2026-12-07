@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import logging
+from typing import final, override
 
 import keystone
 
@@ -7,6 +10,7 @@ from .assembler import Assembler
 logger = logging.getLogger(__name__)
 
 
+@final
 class KeystoneArm(Assembler):
     def __init__(self, p) -> None:
         super().__init__(p)
@@ -18,7 +22,10 @@ class KeystoneArm(Assembler):
             keystone.KS_MODE_THUMB + keystone.KS_MODE_LITTLE_ENDIAN,
         )
 
-    def _assemble(self, code: str, base=0, is_thumb=False) -> bytes:
+    @override
+    def _assemble(
+        self, code: str, base: int = 0, is_thumb: bool = False, **kwargs
+    ) -> bytes:
         try:
             ks = self.ks_thumb if is_thumb else self.ks_arm
             binary, _ = ks.asm(code, base)

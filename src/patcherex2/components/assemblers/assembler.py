@@ -1,5 +1,7 @@
 import logging
 import re
+from abc import ABC, abstractmethod
+from typing import final
 
 from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
 
@@ -13,10 +15,13 @@ class UnresolvedSymbolError(ValueError):
     """Raised when patch assembly references a symbol with no known address."""
 
 
-class Assembler:
+class Assembler(ABC):
+    """Resolve patch symbols and assemble source with a target-specific backend."""
+
     def __init__(self, p) -> None:
         self.p = p
 
+    @final
     def resolve_symbols(self, code: str, symbols: dict[str, int] | None = None) -> str:
         """Replace angle-bracketed symbol references with hexadecimal addresses."""
         names = set(SYMBOL_PLACEHOLDER.findall(code))
@@ -33,13 +38,17 @@ class Assembler:
             )
         return SYMBOL_PLACEHOLDER.sub(lambda match: hex(addresses[match[1]]), code)
 
-    def _assemble(self, code: str, base=0, **kwargs) -> bytes:
-        raise NotImplementedError()
+    @abstractmethod
+    def _assemble(self, code: str, base: int = 0, **kwargs) -> bytes:
+        """Encode the resolved assembly source as machine code."""
 
-    def _pre_assemble_hook(self, code: str, base=0) -> str:
+    def _pre_assemble_hook(self, code: str, base: int = 0) -> str:
         return code
 
-    def assemble(self, code: str, base=0, symbols=None, **kwargs) -> bytes:
+    @final
+    def assemble(
+        self, code: str, base: int = 0, symbols: dict[str, int] | None = None, **kwargs
+    ) -> bytes:
         if code == "":
             return b""
         if symbols is None:

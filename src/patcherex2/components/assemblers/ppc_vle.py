@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 import logging
 import os
 import re
 import subprocess
 import tempfile
+from typing import final, override
 
 from ..assets.assets import Assets
 from .assembler import Assembler
@@ -10,12 +13,14 @@ from .assembler import Assembler
 logger = logging.getLogger(__name__)
 
 
+@final
 class PpcVle(Assembler):
     def __init__(self, p) -> None:
         super().__init__(p)
         self.assets_path = Assets("ppc_vle").path
 
-    def _assemble(self, code: str, base=0, **kwargs) -> bytes:
+    @override
+    def _assemble(self, code: str, base: int = 0, **kwargs) -> bytes:
         code = re.subn(r"\br(\d+)\b", r"\1", code)[0]
 
         if base is not None:
