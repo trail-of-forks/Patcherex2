@@ -58,11 +58,14 @@ class ModifyInstructionPatch(Patch):
             overwritten_size = 0
             num_instrs = 1
             while overwritten_size < asm_size:
-                overwritten_size = len(
-                    p.binary_analyzer.get_instr_bytes_at(
-                        self.addr, num_instr=num_instrs
-                    )
+                original = p.binary_analyzer.get_instr_bytes_at(
+                    self.addr, num_instr=num_instrs
                 )
+                if original is None or len(original) <= overwritten_size:
+                    raise ValueError(
+                        f"Insufficient instruction bytes at {self.addr:#x}"
+                    )
+                overwritten_size = len(original)
                 num_instrs += 1
             remaining_size = overwritten_size - asm_size
             assert remaining_size % p.archinfo.nop_size == 0, (
@@ -480,12 +483,12 @@ class RemoveInstructionPatch(Patch):
         if num_bytes is None:
             if self.num_instr is None or self.num_instr <= 0:
                 raise ValueError("num_instr must be positive")
-            num_bytes = len(
-                p.binary_analyzer.get_instr_bytes_at(
-                    self.addr,
-                    num_instr=self.num_instr,
-                )
+            original = p.binary_analyzer.get_instr_bytes_at(
+                self.addr, num_instr=self.num_instr
             )
+            if original is None:
+                raise ValueError(f"No instruction bytes at {self.addr:#x}")
+            num_bytes = len(original)
         if num_bytes <= 0 or num_bytes % p.archinfo.nop_size != 0:
             raise ValueError(
                 f"Cannot remove {num_bytes} bytes, must be a positive "

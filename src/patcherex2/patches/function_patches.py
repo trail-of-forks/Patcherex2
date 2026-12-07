@@ -54,6 +54,8 @@ class ModifyFunctionPatch(Patch):
         :param p: Patcherex instance.
         """
         func = p.binary_analyzer.get_function(self.addr_or_name)
+        if func is None:
+            raise ValueError(f"Cannot modify unknown function {self.addr_or_name!r}")
         func_addr = func["addr"]
         is_thumb = p.binary_analyzer.is_thumb(func_addr)
 

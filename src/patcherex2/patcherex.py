@@ -45,27 +45,31 @@ class Patcherex:
         self.sypy_info = {"patcherex_added_functions": []}
         self.patches = []
 
-        # Initialize components
-        components = [
-            "assembler",
-            "disassembler",
-            "compiler",
-            "binary_analyzer",
-            "allocation_manager",
-            "binfmt_tool",
-            "utils",
-            "archinfo",
-        ]
-        for component in components:
-            setattr(
-                self,
-                component,
-                self.target.get_component(
-                    component,
-                    target_opts.get(component),
-                    components_opts.get(component),
-                ),
-            )
+        def opts(name: str) -> dict[str, Any]:
+            return components_opts.get(name) or {}
+
+        self.assembler = self.target.get_assembler(
+            target_opts.get("assembler"), **opts("assembler")
+        )
+        self.disassembler = self.target.get_disassembler(
+            target_opts.get("disassembler"), **opts("disassembler")
+        )
+        self.compiler = self.target.get_compiler(
+            target_opts.get("compiler"), **opts("compiler")
+        )
+        self.binary_analyzer = self.target.get_binary_analyzer(
+            target_opts.get("binary_analyzer"), **opts("binary_analyzer")
+        )
+        self.allocation_manager = self.target.get_allocation_manager(
+            target_opts.get("allocation_manager"), **opts("allocation_manager")
+        )
+        self.binfmt_tool = self.target.get_binfmt_tool(
+            target_opts.get("binfmt_tool"), **opts("binfmt_tool")
+        )
+        self.utils = self.target.get_utils(target_opts.get("utils"), **opts("utils"))
+        self.archinfo = self.target.get_archinfo(
+            target_opts.get("archinfo"), **opts("archinfo")
+        )
 
     def shutdown(self):
         """

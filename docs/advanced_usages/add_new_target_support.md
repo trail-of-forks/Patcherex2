@@ -18,7 +18,7 @@ The `detect_target` static method is responsible for automatically detecting if 
 
 ### `get_{component}` Methods
 
-The target definition should define methods to get the required components. The method names should be in the format `get_{component}`. The following are the list of components that must be defined for a target:
+A concrete target implements or inherits all eight `get_{component}` factory methods. Patcherex passes the selected backend name (or `None` for the default) and expands that component’s entry in `components_opts` as keyword arguments. The required components are:
 
 - assembler
 - disassembler
