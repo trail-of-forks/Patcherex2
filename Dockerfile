@@ -46,7 +46,7 @@ ENV PATH="/opt/venv/bin:${PATH}"
 
 COPY . /patcherex2
 
-RUN pip install -U pip pytest ruff
-RUN NYXSTONE_LLVM_PREFIX=/usr/lib/llvm-15 pip install -e /patcherex2[all]
+RUN pip install -U pip ruff
+RUN NYXSTONE_LLVM_PREFIX=/usr/lib/llvm-15 pip install --group /patcherex2/pyproject.toml:test -e /patcherex2[all]
 
 CMD ["/bin/bash"]
