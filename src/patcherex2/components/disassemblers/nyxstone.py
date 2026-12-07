@@ -1,20 +1,18 @@
 from __future__ import annotations
 
-from typing import final, override
-
-from .disassembler import Disassembler, Instruction
+from patcherex2.components.disassemblers.disassembler import Disassembler, Instruction
 
 
-@final
 class Nyxstone(Disassembler):
     def __init__(self, target_triple: str, cpu: str = "", features: str = ""):
         try:
-            import nyxstone
+            import nyxstone  # ty: ignore[unresolved-import]  # Optional backend.
         except ModuleNotFoundError as error:
             if error.name != "nyxstone":
                 raise
             raise ModuleNotFoundError(
-                "Install 'patcherex2[nyxstone]' to use the Nyxstone backend.",
+                "Nyxstone disassembly requires the optional dependency; "
+                "install 'patcherex2[nyxstone]'.",
                 name="nyxstone",
             ) from error
 
@@ -23,10 +21,9 @@ class Nyxstone(Disassembler):
         self.features = features
         self.ns = nyxstone.Nyxstone(target_triple, cpu, features)
 
-    @override
-    def disassemble(self, input: bytes, base: int = 0, **kwargs) -> list[Instruction]:
-        ns_insns = self.ns.disassemble_to_instructions(bytearray(input), base)
-        result = []
+    def disassemble(self, input: bytes, base=0, **kwargs) -> list[Instruction]:
+        ns_insns = self.ns.disassemble_to_instructions(list(input), base)
+        result: list[Instruction] = []
         for insn in ns_insns:
             if self.target_triple == "riscv32" and insn.assembly.split(" ")[0] in [
                 "j",
@@ -49,9 +46,7 @@ class Nyxstone(Disassembler):
                     address=insn.address,
                     size=len(insn.bytes),
                     mnemonic=insn.assembly.split(" ")[0],
-                    op_str=insn.assembly.split(" ", 1)[1]
-                    if " " in insn.assembly
-                    else "",
+                    op_str=insn.assembly.split(" ", 1)[1] if " " in insn.assembly else "",
                 )
             )
         return result

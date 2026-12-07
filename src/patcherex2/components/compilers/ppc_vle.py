@@ -1,22 +1,31 @@
-import logging
-import os
-from typing import final, override
+from __future__ import annotations
 
-from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER
+from collections.abc import Sequence
+from typing import final
+
+from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER, AssetResolver
 from patcherex2.components.command_runner import DEFAULT_COMMAND_RUNNER, CommandRunner
-from patcherex2.components.compilers.compiler import Compiler
-
-logger = logging.getLogger(__name__)
+from patcherex2.components.compilers.command import CommandObjectCompiler
 
 
 @final
-class PpcVle(Compiler):
-    @override
+class PpcVleObjectCompiler(CommandObjectCompiler):
+    """Compile PowerPC VLE objects with the bundled VLE toolchain."""
+
     def __init__(
-        self, p, *, command_runner: CommandRunner = DEFAULT_COMMAND_RUNNER
+        self,
+        position_independent: bool,
+        non_pic_compiler_flags: Sequence[str] = (),
+        *,
+        asset_resolver: AssetResolver = DEFAULT_ASSET_RESOLVER,
+        command_runner: CommandRunner = DEFAULT_COMMAND_RUNNER,
     ) -> None:
-        super().__init__(p, command_runner=command_runner)
-        self.assets_path = DEFAULT_ASSET_RESOLVER.resolve("ppc_vle")
-        self._compiler = os.path.join(self.assets_path, "powerpc-eabivle-gcc")
-        self._linker = os.path.join(self.assets_path, "powerpc-eabivle-ld")
-        self._compiler_flags = ["-mno-vle"]
+        assets_path = asset_resolver.resolve("ppc_vle")
+        self.linker = str(assets_path / "powerpc-eabivle-ld")
+        super().__init__(
+            str(assets_path / "powerpc-eabivle-gcc"),
+            ["-mno-vle"],
+            position_independent,
+            non_pic_compiler_flags,
+            command_runner=command_runner,
+        )

@@ -72,9 +72,7 @@ AMD64 = ArchitectureInfo(
         "Windows": ["rcx", "rdx", "r8", "r9"],
     },
     callee_saved={"Linux": ["r12", "r13", "r14", "r15", "rbx", "rsp", "rbp"]},
-    cc_float={
-        "Linux": ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"]
-    },
+    cc_float={"Linux": ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"]},
     callee_saved_float={"Linux": []},
     float_types={32: "float", 64: "double", 128: "__float128"},
     subregisters={

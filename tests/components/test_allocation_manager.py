@@ -1,5 +1,3 @@
-from types import SimpleNamespace
-
 import pytest
 
 from patcherex2.components.allocation_manager import (
@@ -14,21 +12,14 @@ from patcherex2.components.placement_strategies import (
     FlashBlock,
     RamBlock,
 )
-
-
-def make_image(*, file_size=0, alignment=0x1000, minimum_address=None):
-    return SimpleNamespace(
-        file_size=file_size,
-        page_alignment=lambda: alignment,
-        minimum_memory_address_for_new_segment=minimum_address or (lambda _: None),
-    )
+from tests.support.fakes import FakeBinaryAnalyzer, FakeImageBackend
 
 
 def make_manager(image=None, extender=None):
     if image is None:
-        image = make_image()
+        image = FakeImageBackend()
     return AllocationManager(
-        binary_analyzer=SimpleNamespace(),
+        binary_analyzer=FakeBinaryAnalyzer(),
         image=image,
         extender=extender,
     )
@@ -46,7 +37,7 @@ def test_finalize_discards_an_entirely_freed_new_extent():
 
 
 def test_open_end_allocation_honors_reachable_max_distance():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image)
     manager.add_block(FileBlock(addr=0x2000, size=-1))
     manager.add_block(MemoryBlock(addr=0x3000, size=-1))
@@ -102,7 +93,7 @@ def test_invalid_memory_flags_are_rejected(value):
 
 
 def test_open_end_large_allocation_checks_later_validator_candidates():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image)
     manager.add_block(FileBlock(addr=0x2000, size=-1))
     manager.add_block(MemoryBlock(addr=0x3000, size=-1))
@@ -122,7 +113,7 @@ def test_open_end_large_allocation_checks_later_validator_candidates():
 
 
 def test_open_end_allocation_searches_near_distant_preference():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image)
     manager.add_block(FileBlock(addr=0x1000, size=-1))
     manager.add_block(MemoryBlock(addr=0x2000, size=-1))
@@ -141,7 +132,7 @@ def test_open_end_allocation_searches_near_distant_preference():
 
 
 def test_open_end_allocation_falls_back_when_preferred_window_is_invalid():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image)
     manager.add_block(FileBlock(addr=0x1000, size=-1))
     manager.add_block(MemoryBlock(addr=0x2000, size=-1))
@@ -159,7 +150,7 @@ def test_open_end_allocation_falls_back_when_preferred_window_is_invalid():
 
 
 def test_open_end_allocation_handles_alignment_larger_than_search_window():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image)
     manager.add_block(FileBlock(addr=0, size=-1))
     manager.add_block(MemoryBlock(addr=0, size=-1))
@@ -177,7 +168,7 @@ def test_open_end_allocation_handles_alignment_larger_than_search_window():
 
 
 def test_gap_allocation_appends_at_file_end_with_compatible_memory_address():
-    image = make_image(
+    image = FakeImageBackend(
         file_size=0x1234,
         minimum_address=lambda offset: offset + 0x1000,
     )
@@ -199,7 +190,7 @@ def test_gap_allocation_appends_at_file_end_with_compatible_memory_address():
 
 
 def test_validator_without_near_address_can_use_finite_gap():
-    image = make_image(
+    image = FakeImageBackend(
         file_size=0x1000,
     )
     manager = make_manager(image)
@@ -219,7 +210,7 @@ def test_validator_without_near_address_can_use_finite_gap():
 
 
 def test_gap_allocation_checks_farther_candidate_after_validator_rejection():
-    image = make_image(
+    image = FakeImageBackend(
         file_size=0xF00,
     )
     manager = make_manager(image)
@@ -265,7 +256,7 @@ def test_existing_mapped_block_checks_farther_validator_candidates():
 
 
 def test_open_end_allocation_rejects_unreachable_max_distance():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image)
     file_block = FileBlock(addr=0x2000, size=-1)
     memory_block = MemoryBlock(addr=0x3000, size=-1)
@@ -358,7 +349,7 @@ def test_allocated_block_adjacent_to_occupied_block_remains_tracked():
 
 
 def test_failed_aligned_allocation_does_not_advance_open_end():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image)
     file_block = FileBlock(addr=0x2003, size=-1)
     memory_block = MemoryBlock(addr=0x3000, size=-1)
@@ -380,7 +371,7 @@ def test_failed_aligned_allocation_does_not_advance_open_end():
 
 
 def test_custom_allocator_preserves_rw_load_address():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image, ElfBareMetalAllocationExtender())
     manager.add_block(FileBlock(addr=0x1000, size=-1))
     manager.add_block(FlashBlock(addr=0x2000, size=0x10000))
@@ -409,7 +400,7 @@ def test_custom_allocator_preserves_rw_load_address():
 
 
 def test_custom_allocator_rejects_allocation_outside_finite_flash_ranges():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image, ElfBareMetalAllocationExtender())
     file_block = FileBlock(addr=0x1000, size=-1)
     flash_block = FlashBlock(addr=0x2000, size=0x10000)
@@ -432,7 +423,7 @@ def test_custom_allocator_rejects_allocation_outside_finite_flash_ranges():
 
 
 def test_custom_allocator_sizes_region_for_large_request():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image, ElfBareMetalAllocationExtender())
     file_block = FileBlock(addr=0x1000, size=-1)
     flash_block = FlashBlock(addr=0x2000, size=0x20000)
@@ -454,7 +445,7 @@ def test_custom_allocator_sizes_region_for_large_request():
 
 
 def test_finalize_trims_extents_across_coalesced_free_blocks():
-    image = make_image()
+    image = FakeImageBackend()
     manager = make_manager(image)
     manager.add_block(FileBlock(addr=0, size=-1))
     manager.add_block(MemoryBlock(addr=0, size=-1))

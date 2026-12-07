@@ -17,8 +17,7 @@ class SymbolResolver:
         """Return symbols in increasing precedence order."""
         if self._binary_symbols is None:
             self._binary_symbols = {
-                name: symbol.addr
-                for name, symbol in self.binary_analyzer.get_all_symbols().items()
+                name: symbol.addr for name, symbol in self.binary_analyzer.get_all_symbols().items()
             }
         symbols = dict(self._binary_symbols)
         symbols.update(self.patch_symbols)

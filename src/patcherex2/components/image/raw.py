@@ -6,19 +6,21 @@ from patcherex2.components.image import ImageBackend
 
 
 class RawImageBackend(ImageBackend):
-    def __init__(self, p, binary_path: str) -> None:
-        super().__init__(p, binary_path)
+    """Backend for an unstructured byte-for-byte image."""
+
+    def __init__(self, binary_path: str) -> None:
         with open(binary_path, "rb") as f:
             self._original = f.read()
-        self.file_size = len(self._original)
+        super().__init__(binary_path, file_size=len(self._original))
+
+    @property
+    @override
+    def is_position_independent(self) -> bool:
+        return False
 
     @override
-    def _init_memory_analysis(self) -> None:
-        pass
-
-    @override
-    def finalize(self) -> None:
-        pass
+    def finalize(self, allocation_manager, binary_analyzer) -> None:
+        """Raw images have no metadata to finalize."""
 
     @override
     def save_binary(self, filename: str | None = None) -> None:
@@ -33,7 +35,9 @@ class RawImageBackend(ImageBackend):
     @override
     def get_binary_content(self, offset: int, size: int) -> bytes:
         read_size = self._read_size(offset, size)
-        original_content = self._original[offset : offset + read_size].ljust(
-            read_size, b"\x00"
-        )
+        original_content = self._original[offset : offset + read_size].ljust(read_size, b"\x00")
         return self._overlay_file_updates(offset, original_content)
+
+    @override
+    def page_alignment(self) -> int:
+        return 0x1000

@@ -100,9 +100,7 @@ AARCH64 = ArchitectureInfo(
         ]
     },
     cc_float={"Linux": ["v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7"]},
-    callee_saved_float={
-        "Linux": ["v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15"]
-    },
+    callee_saved_float={"Linux": ["v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15"]},
     float_types={32: "float", 64: "double", 128: "long double"},
     subregisters={f"x{i}": {64: [f"x{i}"], 32: [f"w{i}"]} for i in range(30 + 1)},
     subregisters_float={

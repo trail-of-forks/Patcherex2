@@ -50,9 +50,7 @@ class CommandObjectCompiler(ObjectCompiler):
         """Compile source into a relocatable object."""
         del kwargs
         if extension not in (".c", ".ll"):
-            raise ValueError(
-                f"Unsupported source extension {extension!r}, expected '.c' or '.ll'"
-            )
+            raise ValueError(f"Unsupported source extension {extension!r}, expected '.c' or '.ll'")
         if extension == ".c" and self.position_independent:
             code = self._NON_PREEMPTIBLE_SOURCE_HEADER + code
         flags = (
