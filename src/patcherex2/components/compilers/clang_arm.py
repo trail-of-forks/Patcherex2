@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from typing import final, override
 
 from patcherex2.components.binary_analyzers.binary_analyzer import symbol_addresses
 
@@ -9,7 +10,9 @@ from .compiler import Compiler
 logger = logging.getLogger(__name__)
 
 
+@final
 class ClangArm(Compiler):
+    @override
     def __init__(
         self, p, clang_version=15, compiler_flags: list[str] | None = None
     ) -> None:
@@ -20,6 +23,7 @@ class ClangArm(Compiler):
         self._linker = f"ld.lld-{clang_version}"
         self._compiler_flags = compiler_flags
 
+    @override
     def compile(
         self,
         code: str,
