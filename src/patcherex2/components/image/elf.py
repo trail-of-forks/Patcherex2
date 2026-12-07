@@ -11,13 +11,14 @@ from elftools.construct.lib import Container
 from elftools.elf.constants import P_FLAGS, SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
+from patcherex2.components.image import ImageBackend
+
 from ..allocation_managers.allocation_manager import (
     FileBlock,
     MappedBlock,
     MemoryBlock,
     MemoryFlag,
 )
-from .binfmt_tool import BinFmtTool
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,7 @@ def pack_rel_entry(
     return out
 
 
-class ELF(BinFmtTool):
+class ElfImageBackend(ImageBackend):
     def __init__(self, p, binary_path: str) -> None:
         super().__init__(p, binary_path)
         with open(binary_path, "rb") as f:
@@ -90,7 +91,6 @@ class ELF(BinFmtTool):
         self._elf = ELFFile(self._file)
         self._segments = [segment.header for segment in self._elf.iter_segments()]
         self._sections = [section.header for section in self._elf.iter_sections()]
-        self.file_updates = []
 
         self.file_size = os.stat(self.binary_path).st_size
         self.updated_binary_content = self.original_binary_content
@@ -674,20 +674,9 @@ class ELF(BinFmtTool):
         os.chmod(filename, 0o755)
 
     @override
-    def update_binary_content(self, offset: int, new_content: bytes) -> None:
-        logger.debug(
-            f"Updating offset {hex(offset)} with content ({len(new_content)} bytes) {new_content.hex()}"
-        )
-        self._record_file_update(offset, new_content)
-
-    @override
     def get_binary_content(self, offset: int, size: int) -> bytes:
         read_size = self._read_size(offset, size)
         original_content = self.original_binary_content[
             offset : offset + read_size
         ].ljust(read_size, b"\x00")
         return self._overlay_file_updates(offset, original_content)
-
-    @override
-    def append_to_binary_content(self, new_content: bytes) -> None:
-        self.update_binary_content(self.file_size, new_content)

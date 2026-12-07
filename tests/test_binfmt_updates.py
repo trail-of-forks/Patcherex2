@@ -2,9 +2,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from patcherex2.components.binfmt_tools.binary import Binary
-from patcherex2.components.binfmt_tools.elf import ELF
-from patcherex2.components.binfmt_tools.ihex import IHex
+from patcherex2.components.image.elf import ElfImageBackend
+from patcherex2.components.image.ihex import IHexImageBackend
+from patcherex2.components.image.raw import RawImageBackend
 
 ORIGINAL_CONTENT = b"abcdefghijklmnopqrstuvwxyz012345"
 
@@ -18,22 +18,22 @@ def make_binfmt_tool(tool_type):
     tool = tool_type.__new__(tool_type)
     tool.file_updates = []
     tool.file_size = len(ORIGINAL_CONTENT)
-    if tool_type is ELF:
+    if tool_type is ElfImageBackend:
         tool.original_binary_content = ORIGINAL_CONTENT
-    elif tool_type is Binary:
+    elif tool_type is RawImageBackend:
         tool._original = ORIGINAL_CONTENT
     else:
         tool._ihex = FakeIHex()
     return tool
 
 
-@pytest.fixture(params=[ELF, Binary, IHex])
+@pytest.fixture(params=[ElfImageBackend, RawImageBackend, IHexImageBackend])
 def binfmt_tool(request):
     return make_binfmt_tool(request.param)
 
 
 def test_base_binfmt_mapper_falls_back_to_analyzer():
-    tool = Binary.__new__(Binary)
+    tool = RawImageBackend.__new__(RawImageBackend)
     tool.p = SimpleNamespace(
         binary_analyzer=SimpleNamespace(
             mem_addr_to_file_offset=lambda addr: addr - 0x400000
@@ -44,7 +44,7 @@ def test_base_binfmt_mapper_falls_back_to_analyzer():
 
 
 def test_ihex_file_offset_is_a_logical_address():
-    tool = IHex.__new__(IHex)
+    tool = IHexImageBackend.__new__(IHexImageBackend)
 
     assert tool.mem_addr_to_file_offset(0x400100) == 0x400100
 
@@ -83,7 +83,7 @@ def test_update_bridges_compatible_intervals_for_all_binary_formats(binfmt_tool)
 def test_idempotent_overlaps_preserve_combined_content(
     old_start, old_end, new_start, new_end, merged_start, merged_end
 ):
-    tool = make_binfmt_tool(Binary)
+    tool = make_binfmt_tool(RawImageBackend)
     replacement = b"X" * (merged_end - merged_start)
     tool.update_binary_content(
         old_start,
@@ -100,7 +100,7 @@ def test_idempotent_overlaps_preserve_combined_content(
 
 
 def test_disjoint_updates_are_read_in_recording_independent_order():
-    tool = make_binfmt_tool(Binary)
+    tool = make_binfmt_tool(RawImageBackend)
     tool.update_binary_content(12, b"cd")
     tool.update_binary_content(2, b"ab")
     expected = bytearray(ORIGINAL_CONTENT)
@@ -122,7 +122,7 @@ def test_disjoint_updates_are_read_in_recording_independent_order():
 def test_conflicting_overlaps_are_rejected_in_both_directions(
     old_start, old_content, new_start, new_content
 ):
-    tool = make_binfmt_tool(Binary)
+    tool = make_binfmt_tool(RawImageBackend)
     tool.update_binary_content(old_start, old_content)
 
     with pytest.raises(ValueError, match="conflicts with a previous update interval"):
@@ -132,7 +132,7 @@ def test_conflicting_overlaps_are_rejected_in_both_directions(
 
 
 def test_empty_update_is_a_noop_and_negative_offset_is_rejected():
-    tool = make_binfmt_tool(Binary)
+    tool = make_binfmt_tool(RawImageBackend)
 
     tool.update_binary_content(4, b"")
     assert tool.get_binary_content(0, tool.file_size) == ORIGINAL_CONTENT

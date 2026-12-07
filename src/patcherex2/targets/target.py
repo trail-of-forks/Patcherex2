@@ -10,9 +10,9 @@ if TYPE_CHECKING:
     from patcherex2.components.archinfo.base import ArchInfo
     from patcherex2.components.assemblers.assembler import Assembler
     from patcherex2.components.binary_analyzers.binary_analyzer import BinaryAnalyzer
-    from patcherex2.components.binfmt_tools.binfmt_tool import BinFmtTool
     from patcherex2.components.compilers.compiler import Compiler
     from patcherex2.components.disassemblers.disassembler import Disassembler
+    from patcherex2.components.image import ImageBackend
     from patcherex2.components.utils.utils import Utils
 
 
@@ -61,7 +61,7 @@ class Target(ABC):
     ) -> AllocationManager: ...
 
     @abstractmethod
-    def get_binfmt_tool(self, binfmt_tool: str | None) -> BinFmtTool: ...
+    def get_binfmt_tool(self, binfmt_tool: str | None) -> ImageBackend: ...
 
     @abstractmethod
     def get_utils(self, utils: str | None) -> Utils: ...

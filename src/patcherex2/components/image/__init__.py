@@ -1,10 +1,18 @@
 import logging
 from abc import ABC, abstractmethod
+from typing import TypedDict
 
 logger = logging.getLogger(__name__)
 
 
-class BinFmtTool(ABC):
+class FileUpdate(TypedDict):
+    """Bytes staged for writing at an image offset."""
+
+    offset: int
+    content: bytes
+
+
+class ImageBackend(ABC):
     """Stage edits and write the patched image in its target format."""
 
     file_size: int
@@ -12,21 +20,30 @@ class BinFmtTool(ABC):
     def __init__(self, p, binary_path: str) -> None:
         self.p = p
         self.binary_path = binary_path
+        self.file_updates: list[FileUpdate] = []
 
     @property
     def is_position_independent(self) -> bool:
         return False
 
-    def _record_file_update(self, offset: int, new_content: bytes) -> None:
+    def update_binary_content(self, offset: int, new_content: bytes) -> None:
+        """Stage bytes at an image offset and merge compatible overlapping writes."""
         if offset < 0:
             raise ValueError(f"Cannot update a negative file offset: {offset}")
         new_content = bytes(new_content)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Updating offset %#x with %d bytes: %s",
+                offset,
+                len(new_content),
+                new_content.hex(),
+            )
         if not new_content:
             return
 
         new_end = offset + len(new_content)
-        retained_updates = []
-        overlapping_updates = []
+        retained_updates: list[FileUpdate] = []
+        overlapping_updates: list[FileUpdate] = []
         for update in self.file_updates:
             old_start = update["offset"]
             old_content = update["content"]
@@ -54,7 +71,7 @@ class BinFmtTool(ABC):
                 overlapping_updates,
             )
         else:
-            update = {"offset": offset, "content": new_content}
+            update = FileUpdate(offset=offset, content=new_content)
 
         retained_updates.append(update)
         retained_updates.sort(key=lambda item: item["offset"])
@@ -65,8 +82,8 @@ class BinFmtTool(ABC):
     def _merge_file_updates(
         offset: int,
         new_content: bytes,
-        overlapping_updates: list[dict],
-    ) -> dict:
+        overlapping_updates: list[FileUpdate],
+    ) -> FileUpdate:
         new_end = offset + len(new_content)
         merged_start = min(
             [offset] + [update["offset"] for update in overlapping_updates]
@@ -126,16 +143,12 @@ class BinFmtTool(ABC):
         """Write the patched image, defaulting to the input path plus .patched."""
 
     @abstractmethod
-    def update_binary_content(self, offset: int, new_content: bytes) -> None:
-        """Stage bytes at the given image offset."""
-
-    @abstractmethod
     def get_binary_content(self, offset: int, size: int) -> bytes:
         """Read up to size bytes at the given image offset, including staged edits."""
 
-    @abstractmethod
     def append_to_binary_content(self, new_content: bytes) -> None:
         """Append bytes to the staged image."""
+        self.update_binary_content(self.file_size, new_content)
 
     def page_alignment(self) -> int:
         # ELF overrides with max segment p_align

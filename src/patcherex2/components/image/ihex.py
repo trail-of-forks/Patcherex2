@@ -1,22 +1,18 @@
 from __future__ import annotations
 
 import io
-import logging
 from typing import override
 
 import intelhex
 
-from .binfmt_tool import BinFmtTool
-
-logger = logging.getLogger(__name__)
+from patcherex2.components.image import ImageBackend
 
 
-class IHex(BinFmtTool):
+class IHexImageBackend(ImageBackend):
     def __init__(self, p, binary_path: str) -> None:
         super().__init__(p, binary_path)
         self._ihex = intelhex.IntelHex(binary_path)
         self.file_size = self._ihex.maxaddr() + 1
-        self.file_updates = []
 
     @override
     def _init_memory_analysis(self) -> None:
@@ -56,20 +52,9 @@ class IHex(BinFmtTool):
             f.write(final)
 
     @override
-    def update_binary_content(self, offset: int, new_content: bytes) -> None:
-        logger.debug(
-            f"Updating offset {hex(offset)} with content ({len(new_content)} bytes) {new_content.hex()}"
-        )
-        self._record_file_update(offset, new_content)
-
-    @override
     def get_binary_content(self, offset: int, size: int) -> bytes:
         read_size = self._read_size(offset, size)
         if read_size == 0:
             return b""
         original_content = bytes(self._ihex.tobinarray(start=offset, size=read_size))
         return self._overlay_file_updates(offset, original_content)
-
-    @override
-    def append_to_binary_content(self, new_content: bytes) -> None:
-        self.update_binary_content(self.file_size, new_content)
