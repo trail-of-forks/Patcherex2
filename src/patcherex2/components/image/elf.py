@@ -205,7 +205,7 @@ class ElfImageBackend(ImageBackend):
             (
                 section
                 for section in self._elf.iter_sections()
-                if section["sh_flags"] & SH_FLAGS.SHF_ALLOC
+                if section["sh_flags"] & SH_FLAGS.SHF_ALLOC and section["sh_size"] > 0
             ),
             key=lambda x: (x["sh_offset"], x["sh_size"]),
         )
@@ -268,7 +268,7 @@ class ElfImageBackend(ImageBackend):
                 gap_file_size = first_sec["sh_offset"] - gap_file_start
                 gap_mem_start = segment["p_vaddr"]
                 gap_mem_size = first_sec["sh_addr"] - gap_mem_start
-                if gap_mem_size > 0 and gap_file_start > 0:
+                if gap_mem_size > 0 and gap_file_size > 0 and gap_file_start > 0:
                     flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
                     block = MappedBlock(
                         file_addr=gap_file_start,
