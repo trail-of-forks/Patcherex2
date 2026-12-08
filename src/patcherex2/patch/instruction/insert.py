@@ -8,9 +8,9 @@ import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from enum import Enum
 from functools import partial
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING, Self, final, override
 
-from patcherex2.components.allocation_manager import MemoryFlag
+from patcherex2.components.allocation_manager.block import MemoryFlag
 from patcherex2.patch import Patch
 
 logger = logging.getLogger(__name__)
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from patcherex2.session import PatchSession
 
 
+@final
 class InstructionPatchLanguage(Enum):
     """Source language accepted by an instruction insertion patch."""
 
@@ -102,15 +103,15 @@ class InsertInstructionPatch(Patch):
         self.save_context: bool = save_context
 
     @property
-    def addr(self) -> int | None:
+    def addr(self: Self) -> int | None:
         return self.addr_or_name if isinstance(self.addr_or_name, int) else None
 
     @property
-    def name(self) -> str | None:
+    def name(self: Self) -> str | None:
         return self.addr_or_name if isinstance(self.addr_or_name, str) else None
 
     @override
-    def apply(self, p: PatchSession) -> None:
+    def apply(self: Self, p: PatchSession) -> None:
         """Apply the instruction insertion to a patch session."""
         match self.language:
             case InstructionPatchLanguage.ASM:
@@ -118,7 +119,7 @@ class InsertInstructionPatch(Patch):
             case InstructionPatchLanguage.C:
                 self._apply_c(p)
 
-    def _apply_c(self, p: PatchSession) -> None:
+    def _apply_c(self: Self, p: PatchSession) -> None:
         if self.addr is None:
             raise ValueError("An address must be provided for a C instruction patch")
 
@@ -273,7 +274,7 @@ class InsertInstructionPatch(Patch):
             asm_footer=self.c_config.asm_footer,
         )
 
-    def _apply_asm(self, p: PatchSession) -> None:
+    def _apply_asm(self: Self, p: PatchSession) -> None:
         if self.addr is not None:
             if "SAVE_CONTEXT" in self.instr:
                 self.instr = self.instr.replace(
@@ -310,7 +311,7 @@ class InsertInstructionPatch(Patch):
                     align=p.archinfo.alignment,
                     flag=MemoryFlag.RX,
                 )
-                mem_addr = block.mem_addr
+                mem_addr = block.addr
                 file_addr = block.file_addr
             else:
                 mem_addr = self.detour_pos
@@ -367,7 +368,7 @@ def convert_to_subregisters(
                 )
             rewrites[parent] = (reg_name, reg_type)
 
-    def convert_cc_reg(cc_reg):
+    def convert_cc_reg(cc_reg: str) -> tuple[str, str]:
         if cc_reg in rewrites:
             return rewrites[cc_reg]
         else:

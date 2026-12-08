@@ -2,7 +2,7 @@ import pytest
 from elftools.construct.lib.container import Container
 from elftools.elf.constants import P_FLAGS
 
-from patcherex2.components.allocation_manager import MemoryFlag
+from patcherex2.components.allocation_manager.block import MemoryFlag
 from patcherex2.components.image.elf import (
     ElfImageBackend,
     memory_flags_from_elf_segment_flags,

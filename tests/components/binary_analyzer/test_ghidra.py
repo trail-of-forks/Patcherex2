@@ -1,5 +1,7 @@
 # ruff: noqa: N802
+from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Never, Self
 
 import pytest
 
@@ -15,43 +17,51 @@ def test_load_binary_uses_injected_api_for_analysis_lifetime():
     consumer = object()
 
     class Program:
-        def release(self, consumer):
+        """Record when the test releases a Ghidra program."""
+
+        def release(self: Self, consumer) -> None:
             events.append(("release", consumer))
 
-        def getImageBase(self):
+        def getImageBase(self: Self) -> Never:
             raise AssertionError("not used by lifecycle test")
 
-        def getRelocationTable(self):
+        def getRelocationTable(self: Self) -> Never:
             raise AssertionError("not used by lifecycle test")
 
-        def getMemory(self):
+        def getMemory(self: Self) -> Never:
             raise AssertionError("not used by lifecycle test")
 
-        def getListing(self):
+        def getListing(self: Self) -> Never:
             raise AssertionError("not used by lifecycle test")
 
-        def getSymbolTable(self):
+        def getSymbolTable(self: Self) -> Never:
             raise AssertionError("not used by lifecycle test")
 
-        def getRegister(self, name):
+        def getRegister(self: Self, name) -> Never:
             raise AssertionError(f"register {name} is not used by lifecycle test")
 
-        def getProgramContext(self):
+        def getProgramContext(self: Self) -> Never:
             raise AssertionError("not used by lifecycle test")
 
     program = Program()
 
     class FakeFlatProgramApi:
-        def toAddr(self, value):
+        """Resolve addresses for the Ghidra lifecycle test."""
+
+        def toAddr(self: Self, value) -> FakeAddress:
             return FakeAddress(int(value, 0))
 
     class FakeLifecycleBlockModel:
-        def getFirstCodeBlockContaining(self, address, selected_monitor):
+        """Reject unexpected block queries during the lifecycle test."""
+
+        def getFirstCodeBlockContaining(self: Self, address, selected_monitor) -> Never:
             raise AssertionError(f"block lookup at {address} with {selected_monitor} is not used")
 
     class FakeGhidraApi:
+        """Track the lifetime of an injected Ghidra analysis."""
+
         @contextmanager
-        def load_binary(self, binary_path, language):
+        def load_binary(self: Self, binary_path, language) -> Iterator[GhidraAnalysis]:
             events.append(("load", binary_path, language))
             events.append("load enter")
             try:
@@ -84,66 +94,84 @@ def test_load_binary_uses_injected_api_for_analysis_lifetime():
 
 
 class FakeAddress:
+    """A numeric address for Ghidra analyzer tests."""
+
     def __init__(self, offset: int) -> None:
         self.offset = offset
 
-    def getOffset(self) -> int:
+    def getOffset(self: Self) -> int:
         return self.offset
 
 
 class FakeFlatApi:
-    def toAddr(self, value: str) -> FakeAddress:
+    """Resolve address strings in Ghidra analyzer tests."""
+
+    def toAddr(self: Self, value: str) -> FakeAddress:
         return FakeAddress(int(value, 0))
 
 
 class FakeRegisterValue:
+    """Represent a known or missing Ghidra register value."""
+
     def __init__(self, value: int | None) -> None:
         self.value = value
         self.unsignedValueIgnoreMask = FakeUnsignedValue(0 if value is None else value)
 
-    def hasValue(self) -> bool:
+    def hasValue(self: Self) -> bool:
         return self.value is not None
 
 
 class FakeUnsignedValue:
+    """Expose a test register value as an unsigned integer."""
+
     def __init__(self, value: int) -> None:
         self.value = value
 
-    def intValue(self) -> int:
+    def intValue(self: Self) -> int:
         return self.value
 
 
 class FakeRelocationTable:
+    """Report whether the test program is relocatable."""
+
     def __init__(self, relocatable: bool) -> None:
         self.relocatable = relocatable
 
-    def isRelocatable(self) -> bool:
+    def isRelocatable(self: Self) -> bool:
         return self.relocatable
 
 
 class FakeRegister:
+    """Identify a processor register in Ghidra tests."""
+
     def __init__(self, name: str) -> None:
         self.name = name
 
 
 class FakeProgramContext:
+    """Provide register values for instruction-mode tests."""
+
     def __init__(self, register_value: int | None) -> None:
         self.register_value = register_value
 
-    def getRegisterValue(self, _register, _address) -> FakeRegisterValue:
+    def getRegisterValue(self: Self, _register, _address) -> FakeRegisterValue:
         return FakeRegisterValue(self.register_value)
 
 
 class FakeBasicBlockModel:
-    def getFirstCodeBlockContaining(self, address, monitor):
+    """Reject unexpected block queries in Ghidra tests."""
+
+    def getFirstCodeBlockContaining(self: Self, address, monitor) -> Never:
         raise AssertionError(f"block lookup at {address} with {monitor} was unexpected")
 
 
 class FakeTaskMonitor:
-    pass
+    """Stand in for a Ghidra task monitor during analysis."""
 
 
 class FakeProgram:
+    """Supply image and processor state for Ghidra analyzer tests."""
+
     def __init__(
         self,
         register_value: int | None,
@@ -155,30 +183,30 @@ class FakeProgram:
         self._relocatable = relocatable
         self._has_tmode_register = has_tmode_register
 
-    def getImageBase(self) -> FakeAddress:
+    def getImageBase(self: Self) -> FakeAddress:
         return FakeAddress(0x1000)
 
-    def getRelocationTable(self) -> FakeRelocationTable:
+    def getRelocationTable(self: Self) -> FakeRelocationTable:
         return FakeRelocationTable(self._relocatable)
 
-    def getRegister(self, name: str) -> FakeRegister | None:
+    def getRegister(self: Self, name: str) -> FakeRegister | None:
         if not self._has_tmode_register:
             return None
         return FakeRegister(name)
 
-    def getProgramContext(self) -> FakeProgramContext:
+    def getProgramContext(self: Self) -> FakeProgramContext:
         return FakeProgramContext(self._register_value)
 
-    def getMemory(self):
+    def getMemory(self: Self) -> Never:
         raise AssertionError("memory API was not configured")
 
-    def getListing(self):
+    def getListing(self: Self) -> Never:
         raise AssertionError("listing API was not configured")
 
-    def getSymbolTable(self):
+    def getSymbolTable(self: Self) -> Never:
         raise AssertionError("symbol API was not configured")
 
-    def release(self, consumer):
+    def release(self: Self, consumer) -> Never:
         raise AssertionError(f"unexpected release by {consumer}")
 
 

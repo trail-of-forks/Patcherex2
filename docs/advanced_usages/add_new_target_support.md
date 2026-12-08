@@ -95,7 +95,8 @@ from a bare-metal image. Raw images provide even less identifying information.
 
 Selections and configured overrides are grouped in `TargetConfig`. Bind configuration
 inside typed builders before passing them to the component graph. Builders receive
-only their declared runtime dependencies; placement and load policies are injected directly:
+only their declared runtime dependencies. Use the allocation manager factory to configure
+placement and the load model override to configure startup behavior.
 
 ```python
 from patcherex2.targets import ComponentOverrides, ComponentSelections, TargetConfig

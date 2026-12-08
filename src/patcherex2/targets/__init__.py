@@ -1,6 +1,7 @@
-from patcherex2.components.placement_strategies import BareMetalAddressSpace
+from patcherex2.components.allocation_manager.baremetal import BareMetalAddressSpace
+from patcherex2.components.image.raw import BareMetalRawImageConfig
 from patcherex2.targets.arm_bare import ArmBareMetalRuntimeConfig
-from patcherex2.targets.bin_arm_bare import ARM_RAW_BARE, ArmRawImageConfig
+from patcherex2.targets.bin_arm_bare import ARM_RAW_BARE
 from patcherex2.targets.bin_ppc_pegasos2_bare import PPC_PEGASOS2_RAW_BARE
 from patcherex2.targets.builder import BuiltComponents, ComponentBuilder
 from patcherex2.targets.definitions import (
@@ -59,8 +60,8 @@ __all__ = [
     "RISCV32_IHEX_BARE",
     "ArchitectureProfile",
     "ArmBareMetalRuntimeConfig",
-    "ArmRawImageConfig",
     "BareMetalAddressSpace",
+    "BareMetalRawImageConfig",
     "BuiltComponents",
     "ComponentBuilder",
     "ComponentFactory",

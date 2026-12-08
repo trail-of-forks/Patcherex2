@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from typing import override
+from collections.abc import Iterable
+from typing import Self, override
 
 from elftools.construct.lib.container import Container
 
 from patcherex2.components.allocation_manager import AllocationManager
+from patcherex2.components.allocation_manager.block import Block
 from patcherex2.components.binary_analyzer import BinaryAnalyzer
 from patcherex2.components.image.elf import (
     ElfImageBackend,
@@ -15,11 +17,7 @@ from patcherex2.components.image.elf import (
 class BareMetalElfImageBackend(ElfImageBackend):
     """ELF storage mechanics for an explicitly placed bare-metal image."""
 
-    @override
-    def _init_memory_analysis(self, allocation_manager: AllocationManager) -> None:
-        """Allocation authority is supplied by the placement policy."""
-
-    def next_file_offset(self) -> int:
+    def next_file_offset(self: Self) -> int:
         highest_file_offset = self.file_size
         for segment in self._segments:
             highest_file_offset = max(
@@ -28,14 +26,14 @@ class BareMetalElfImageBackend(ElfImageBackend):
             )
         return (highest_file_offset + 0xFFFF) & ~0xFFFF
 
-    def occupied_load_ranges(self) -> list[range]:
+    def occupied_load_ranges(self: Self) -> list[range]:
         return [
             range(segment["p_paddr"], segment["p_paddr"] + segment["p_filesz"])
             for segment in self._segments
             if segment["p_type"] == "PT_LOAD" and segment["p_filesz"] > 0
         ]
 
-    def occupied_runtime_ranges(self) -> list[range]:
+    def occupied_runtime_ranges(self: Self) -> list[range]:
         return [
             range(segment["p_vaddr"], segment["p_vaddr"] + segment["p_memsz"])
             for segment in self._segments
@@ -44,7 +42,7 @@ class BareMetalElfImageBackend(ElfImageBackend):
 
     @override
     def finalize(
-        self, allocation_manager: AllocationManager, binary_analyzer: BinaryAnalyzer
+        self: Self, allocation_manager: AllocationManager, binary_analyzer: BinaryAnalyzer
     ) -> None:
         allocation_manager.finalize()
         if not allocation_manager.new_mapped_blocks:
@@ -54,15 +52,22 @@ class BareMetalElfImageBackend(ElfImageBackend):
         self._segments = self._merge_adjacent_load_segments(self._segments)
         self._write_headers()
 
-    def _append_new_segments(self, allocation_manager: AllocationManager, max_align: int) -> None:
+    @override
+    def initial_allocation_blocks(self: Self) -> Iterable[Block]:
+        """Bare-metal allocations require caller-authorized ranges."""
+        return ()
+
+    def _append_new_segments(
+        self: Self, allocation_manager: AllocationManager, max_align: int
+    ) -> None:
         for block in allocation_manager.new_mapped_blocks:
             self._segments.append(
                 Container(
                     p_type="PT_LOAD",
                     p_offset=block.file_addr,
                     p_filesz=block.size,
-                    p_vaddr=block.mem_addr,
-                    p_paddr=block.load_mem_addr,
+                    p_vaddr=block.addr,
+                    p_paddr=block.load_addr,
                     p_memsz=block.size,
                     p_flags=block.flag,
                     p_align=max_align,
@@ -73,7 +78,7 @@ class BareMetalElfImageBackend(ElfImageBackend):
                     sh_name=0,
                     sh_type="SHT_PROGBITS",
                     sh_flags=elf_section_flags_from_memory_flags(block.flag),
-                    sh_addr=block.mem_addr,
+                    sh_addr=block.addr,
                     sh_offset=block.file_addr,
                     sh_size=block.size,
                     sh_link=0,
@@ -84,7 +89,7 @@ class BareMetalElfImageBackend(ElfImageBackend):
             )
         self._segments.sort(key=lambda segment: segment["p_offset"])
 
-    def _write_headers(self) -> None:
+    def _write_headers(self: Self) -> None:
         # The relocated table is file metadata outside every authorized PT_LOAD
         # range, so retaining PT_PHDR would falsely describe it as memory-resident.
         self._segments = self._order_program_headers(

@@ -1,5 +1,5 @@
 import logging
-from typing import Any, SupportsBytes, cast, final, override
+from typing import Any, Self, SupportsBytes, cast, final, override
 
 import keystone
 
@@ -23,7 +23,7 @@ class KeystoneArmAssemblyBackend(AssemblyBackend):
 
     @override
     def assemble(
-        self,
+        self: Self,
         code: str,
         base: int = 0,
         *,

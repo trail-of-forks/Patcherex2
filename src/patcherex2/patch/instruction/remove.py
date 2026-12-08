@@ -5,7 +5,7 @@ Contains patches that modify the binary at the instruction level.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING, Self, final, override
 
 from patcherex2.patch import Patch
 
@@ -42,7 +42,7 @@ class RemoveInstructionPatch(Patch):
             self.num_instr = 1
 
     @override
-    def apply(self, p: PatchSession) -> None:
+    def apply(self: Self, p: PatchSession) -> None:
         """Replace the selected instruction range with architecture NOPs."""
         num_bytes = self.num_bytes
         if num_bytes is None:

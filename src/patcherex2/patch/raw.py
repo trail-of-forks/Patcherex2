@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING, Self, final, override
 
 from patcherex2.patch import Patch
 
@@ -42,7 +42,7 @@ class ModifyRawBytesPatch(Patch):
 
     @final
     @override
-    def apply(self, p: PatchSession) -> None:
+    def apply(self: Self, p: PatchSession) -> None:
         """Apply the byte modification to a patch session."""
         match self.addr_type:
             case AddressType.FILE:

@@ -3,8 +3,9 @@ from pathlib import Path
 
 import pytest
 from intelhex import IntelHex
+from pydantic import ValidationError
 
-from patcherex2.components.image import ImageBackend
+from patcherex2.components.image import FileUpdate, ImageBackend
 from patcherex2.components.image.elf import ElfImageBackend
 from patcherex2.components.image.ihex import IHexImageBackend
 from patcherex2.components.image.raw import RawImageBackend
@@ -12,6 +13,17 @@ from tests.support.fakes import FakeBinaryAnalyzer
 from tests.support.paths import TEST_BINARIES
 
 ORIGINAL_CONTENT = b"abcdefghijklmnopqrstuvwxyz012345"
+
+
+def test_file_update_rejects_negative_offsets():
+    with pytest.raises(ValidationError, match="greater than or equal to 0"):
+        FileUpdate(offset=-1, content=b"x")
+
+
+def test_file_update_is_immutable():
+    update = FileUpdate(offset=0, content=b"x")
+    with pytest.raises(ValidationError, match="frozen"):
+        update.offset = 1  # ty: ignore[invalid-assignment]
 
 
 def test_image_backend_declares_required_abstract_contract():
@@ -25,7 +37,7 @@ def test_image_backend_declares_required_abstract_contract():
     }
 
     with pytest.raises(TypeError, match="abstract"):
-        ImageBackend("firmware", file_size=0)  # pyright: ignore[reportAbstractUsage]
+        ImageBackend("firmware", file_size=0)  # ty: ignore[abstract-class-instantiation]
 
 
 @pytest.mark.parametrize("backend_type", [ElfImageBackend, RawImageBackend, IHexImageBackend])

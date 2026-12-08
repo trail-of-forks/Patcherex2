@@ -3,8 +3,9 @@ import logging
 import os
 import tarfile
 import tempfile
+from abc import abstractmethod
 from pathlib import Path
-from typing import Protocol, final
+from typing import ClassVar, Protocol, Self, TypedDict, final
 
 import requests
 
@@ -14,7 +15,8 @@ logger = logging.getLogger(__name__)
 class AssetResolver(Protocol):
     """Resolve a named toolchain asset to its local directory."""
 
-    def resolve(self, name: str) -> Path:
+    @abstractmethod
+    def resolve(self: Self, name: str) -> Path:
         """Return the local directory containing ``name``."""
         ...
 
@@ -23,14 +25,24 @@ class AssetIntegrityError(RuntimeError):
     """Raised when a downloaded asset's sha256 does not match the pinned value."""
 
 
+class _AssetSpec(TypedDict):
+    """Download URL, local path, and expected digest for a toolchain asset."""
+
+    url: str
+    path: Path
+    sha256: str
+
+
 class Assets:
-    ASSETS_DIR = Path(__file__).parent
+    """Manage local copies of the external toolchains used by Patcherex2."""
+
+    ASSETS_DIR: ClassVar[Path] = Path(__file__).parent
     # Each asset is pinned to a sha256 computed against the canonical
     # tarball. We refuse to extract anything that doesn't match -- these
     # archives ship binaries (compilers, assemblers, shared objects) that
     # patcherex2 then invokes, so a tampered tarball would have full RCE
     # on the host.
-    ASSETS = {
+    ASSETS: ClassVar[dict[str, _AssetSpec]] = {
         "bcc": {
             "url": "https://assets.patcherex.pursec.han.ac/bcc-2.2.4-gcc-linux64.tar.xz",
             "path": ASSETS_DIR / "bcc" / "bcc-2.2.4-gcc" / "bin",
@@ -57,7 +69,7 @@ class Assets:
             logger.info(f"{self.name} not found, downloading...")
             self.download()
 
-    def download(self) -> None:
+    def download(self: Self) -> None:
         with tempfile.TemporaryDirectory() as td:
             archive_path = os.path.join(td, "asset.tgz")
             digest = hashlib.sha256()
@@ -84,7 +96,7 @@ class Assets:
 class DownloadingAssetResolver:
     """Resolve bundled assets, downloading and validating them when absent."""
 
-    def resolve(self, name: str) -> Path:
+    def resolve(self: Self, name: str) -> Path:
         return Path(Assets(name).path)
 
 

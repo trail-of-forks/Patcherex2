@@ -1,5 +1,5 @@
 import logging
-from typing import final, override
+from typing import Self, final, override
 
 from patcherex2.components.assembler import AssemblyBackend
 
@@ -33,7 +33,7 @@ class NyxstoneAssemblyBackend(AssemblyBackend):
         self.ns = nyxstone.Nyxstone(target_triple, cpu, features)
 
     @override
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         if is_thumb:
             raise ValueError("Nyxstone assembly does not support Thumb mode")
         symbols = {}

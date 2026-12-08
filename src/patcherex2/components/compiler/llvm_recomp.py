@@ -7,11 +7,11 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from subprocess import CalledProcessError
-from typing import Any, final, override
+from typing import Any, ClassVar, Self, final, override
 
 from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER, AssetResolver
 from patcherex2.components.command_runner import DEFAULT_COMMAND_RUNNER, CommandRunner
-from patcherex2.components.compilers import ObjectCompiler
+from patcherex2.components.compiler import ObjectCompiler
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +20,7 @@ logger = logging.getLogger(__name__)
 class LLVMRecompObjectCompiler(ObjectCompiler):
     """Produce relocatable objects through the LLVM recompilation pipeline."""
 
-    _NON_PREEMPTIBLE_SOURCE_HEADER = "#pragma GCC visibility push(hidden)\n"
-    preserve_none = False
+    _NON_PREEMPTIBLE_SOURCE_HEADER: ClassVar[str] = "#pragma GCC visibility push(hidden)\n"
 
     def __init__(
         self,
@@ -33,6 +32,7 @@ class LLVMRecompObjectCompiler(ObjectCompiler):
         asset_resolver: AssetResolver = DEFAULT_ASSET_RESOLVER,
         command_runner: CommandRunner = DEFAULT_COMMAND_RUNNER,
     ) -> None:
+        self.preserve_none: bool = False
         self.version = version
         self.compiler = f"clang-{version}"
         self.linker = f"ld.lld-{version}"
@@ -42,9 +42,18 @@ class LLVMRecompObjectCompiler(ObjectCompiler):
         self.assets_path: str | Path = asset_resolver.resolve("llvm_recomp")
         self.command_runner = command_runner
 
+    @property
+    def _recompiler_library(self: Self) -> str:
+        return os.path.join(self.assets_path, "libRecompiler.so")
+
+    @property
+    def _relocation_flag(self: Self) -> str:
+        model = "pic" if self.position_independent else "static"
+        return f"-relocation-model={model}"
+
     @override
     def compile_object(
-        self,
+        self: Self,
         code: str,
         extension: str = ".c",
         extra_compiler_flags: list[str] | None = None,
@@ -77,8 +86,14 @@ class LLVMRecompObjectCompiler(ObjectCompiler):
             with open(object_path, "rb") as stream:
                 return stream.read()
 
+    def position_flags(self: Self) -> tuple[str, ...]:
+        """Return flags appropriate for the target's position model."""
+        if self.position_independent:
+            return ()
+        return ("-fno-pic", *self.non_pic_compiler_flags)
+
     def _compile_llvm(
-        self,
+        self: Self,
         source_path: str,
         llvm_path: str,
         extra_compiler_flags: list[str] | None,
@@ -101,7 +116,7 @@ class LLVMRecompObjectCompiler(ObjectCompiler):
             ]
         )
 
-    def _force_dso_local(self, llvm_path: str) -> None:
+    def _force_dso_local(self: Self, llvm_path: str) -> None:
         self._run(
             [
                 f"opt-{self.version}",
@@ -114,7 +129,7 @@ class LLVMRecompObjectCompiler(ObjectCompiler):
             ]
         )
 
-    def _compile_object(self, llvm_path: str, object_path: str) -> None:
+    def _compile_object(self: Self, llvm_path: str, object_path: str) -> None:
         self._run(
             [
                 f"llc-{self.version}",
@@ -127,7 +142,7 @@ class LLVMRecompObjectCompiler(ObjectCompiler):
         )
 
     def _compile_object_with_stack_layout(
-        self,
+        self: Self,
         llvm_path: str,
         object_path: str,
         directory: str,
@@ -173,22 +188,7 @@ class LLVMRecompObjectCompiler(ObjectCompiler):
             ]
         )
 
-    @property
-    def _recompiler_library(self) -> str:
-        return os.path.join(self.assets_path, "libRecompiler.so")
-
-    @property
-    def _relocation_flag(self) -> str:
-        model = "pic" if self.position_independent else "static"
-        return f"-relocation-model={model}"
-
-    def position_flags(self) -> tuple[str, ...]:
-        """Return flags appropriate for the target's position model."""
-        if self.position_independent:
-            return ()
-        return ("-fno-pic", *self.non_pic_compiler_flags)
-
-    def _run(self, args: list[str]) -> None:
+    def _run(self: Self, args: list[str]) -> None:
         try:
             self.command_runner.run(args)
         except CalledProcessError as error:

@@ -3,9 +3,9 @@ from __future__ import annotations
 import logging
 from abc import abstractmethod
 from collections.abc import Iterator
-from typing import Annotated, Protocol, final, runtime_checkable
+from typing import Annotated, Protocol, Self, final, runtime_checkable
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field, NonNegativeInt, PositiveInt, model_validator
 
 from patcherex2.components.binary_analyzer.symbol import MappedSymbol, Symbol
 from patcherex2.models import FrozenPatcherexModel
@@ -21,20 +21,20 @@ class UnknownInstructionModeError(RuntimeError):
 class BasicBlock(FrozenPatcherexModel):
     """A contiguous basic block reported by a binary analyzer."""
 
-    start: Annotated[int, Field(ge=0)]
-    size: Annotated[int, Field(gt=0)]
+    start: NonNegativeInt
+    size: PositiveInt
     instruction_addrs: Annotated[
-        tuple[Annotated[int, Field(ge=0)], ...],
+        tuple[NonNegativeInt, ...],
         Field(min_length=1),
         BeforeValidator(tuple),
     ]
 
     @property
-    def end(self) -> int:
+    def end(self: Self) -> int:
         return self.start + self.size
 
     @model_validator(mode="after")
-    def validate_layout(self) -> BasicBlock:
+    def validate_layout(self: Self) -> Self:
         """Ensure instruction addresses are ordered and inside the block."""
         if self.instruction_addrs != tuple(sorted(set(self.instruction_addrs))):
             raise ValueError("basic block instruction addresses must be unique and sorted")
@@ -43,14 +43,15 @@ class BasicBlock(FrozenPatcherexModel):
         return self
 
 
+@final
 class FunctionInfo(FrozenPatcherexModel):
     """Address and extent of a function reported by a binary analyzer."""
 
-    addr: Annotated[int, Field(ge=0)]
-    size: Annotated[int, Field(ge=0)]
+    addr: NonNegativeInt
+    size: NonNegativeInt
 
     @property
-    def end(self) -> int:
+    def end(self: Self) -> int:
         return self.addr + self.size
 
 
@@ -65,32 +66,32 @@ class BinaryAnalyzer(Protocol):
 
     @property
     @abstractmethod
-    def load_base(self) -> int:
+    def load_base(self: Self) -> int:
         """Base address the binary is mapped at by the underlying analyzer."""
         ...
 
     @abstractmethod
-    def normalize_addr(self, addr: int) -> int:
+    def normalize_addr(self: Self, addr: int) -> int:
         """Convert an analyzer address to a normalized address."""
         ...
 
     @abstractmethod
-    def denormalize_addr(self, addr: int) -> int:
+    def denormalize_addr(self: Self, addr: int) -> int:
         """Convert a normalized address to an analyzer address."""
         ...
 
     @abstractmethod
-    def mem_addr_to_file_offset(self, addr: int) -> int:
+    def mem_addr_to_file_offset(self: Self, addr: int) -> int:
         """Map a normalized memory address to its offset in the binary file."""
         ...
 
     @abstractmethod
-    def get_basic_block(self, addr: int) -> BasicBlock:
+    def get_basic_block(self: Self, addr: int) -> BasicBlock:
         """Return the normalized basic block containing ``addr``."""
         ...
 
     @abstractmethod
-    def get_instr_bytes_at(self, addr: int, num_instr: int = 1) -> bytes | None:
+    def get_instr_bytes_at(self: Self, addr: int, num_instr: int = 1) -> bytes | None:
         """Return the raw bytes of ``num_instr`` instructions starting at ``addr``.
 
         ``None`` is returned when no instruction is found at ``addr``.
@@ -98,12 +99,12 @@ class BinaryAnalyzer(Protocol):
         ...
 
     @abstractmethod
-    def get_unused_funcs(self) -> list[FunctionInfo]:
+    def get_unused_funcs(self: Self) -> list[FunctionInfo]:
         """Return normalized functions with no references to them."""
         ...
 
     @abstractmethod
-    def iter_symbols(self) -> Iterator[Symbol]:
+    def iter_symbols(self: Self) -> Iterator[Symbol]:
         """Yield every symbol the analyzer knows about, code and data alike.
 
         This reports *facts*, not policy. A backend yields what it found and
@@ -128,7 +129,18 @@ class BinaryAnalyzer(Protocol):
         """
         ...
 
-    def get_all_symbols(self) -> dict[str, MappedSymbol]:
+    @abstractmethod
+    def get_function(self: Self, name_or_addr: int | str) -> FunctionInfo | None:
+        """Return the normalized function named or containing the input, if any."""
+        ...
+
+    @abstractmethod
+    def is_thumb(self: Self, addr: int) -> bool:
+        """Whether ``addr`` holds Thumb-mode code (always false off ARM)."""
+        ...
+
+    @abstractmethod
+    def get_all_symbols(self: Self) -> dict[str, MappedSymbol]:
         """Return the symbols a patch can resolve a reference to, by name.
 
         Only :class:`MappedSymbol` appears: a name with no address cannot resolve a reference, and
@@ -161,13 +173,3 @@ class BinaryAnalyzer(Protocol):
             )
             del best[name]
         return best
-
-    @abstractmethod
-    def get_function(self, name_or_addr: int | str) -> FunctionInfo | None:
-        """Return the normalized function named or containing the input, if any."""
-        ...
-
-    @abstractmethod
-    def is_thumb(self, addr: int) -> bool:
-        """Whether ``addr`` holds Thumb-mode code (always false off ARM)."""
-        ...

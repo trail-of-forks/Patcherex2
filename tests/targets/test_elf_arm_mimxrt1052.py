@@ -1,13 +1,13 @@
+from functools import partial
+
 import pytest
 from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 
 from patcherex2 import ComponentOverrides, PatchSession, TargetConfig
-from patcherex2.components.allocation_manager import MemoryFlag
-from patcherex2.components.placement_strategies import (
-    BareMetalAddressSpace,
-    ElfExplicitPlacement,
-)
+from patcherex2.components.allocation_manager.baremetal import BareMetalAddressSpace
+from patcherex2.components.allocation_manager.baremetal.elf import BareMetalElfAllocationManager
+from patcherex2.components.allocation_manager.block import MemoryFlag
 from patcherex2.targets import ARM_MIMXRT1052_ELF
 from tests.support.fakes import FakeBinaryAnalyzer, FakeCompiler
 from tests.support.paths import TEST_BINARIES
@@ -28,11 +28,12 @@ def test_board_target_emits_authorized_segments_and_relocated_headers(
         target=ARM_MIMXRT1052_ELF,
         config=TargetConfig(
             overrides=ComponentOverrides(
-                placement=ElfExplicitPlacement(
-                    BareMetalAddressSpace(
+                allocation_manager=partial(
+                    BareMetalElfAllocationManager,
+                    address_space=BareMetalAddressSpace(
                         unused_flash=(range(0x60000000, 0x60001000),),
                         unused_ram=(range(0x80000000, 0x80001000),),
-                    )
+                    ),
                 ),
             )
         ),
@@ -66,7 +67,11 @@ def test_board_target_emits_authorized_segments_and_relocated_headers(
 
 def test_board_target_requires_caller_authorization():
     with (
-        pytest.raises(ValueError, match="ElfExplicitPlacement"),
-        PatchSession.load_binary("unused.elf", target=ARM_MIMXRT1052_ELF),
+        pytest.raises(ValueError, match="BareMetalElfAllocationManager"),
+        PatchSession.load_binary(
+            TEST_BINARIES / "armhf/printf_nopie",
+            target=ARM_MIMXRT1052_ELF,
+            binary_analyzer=FakeBinaryAnalyzer(),
+        ),
     ):
         pass

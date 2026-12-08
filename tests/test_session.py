@@ -5,14 +5,15 @@ from typing import Any
 import pytest
 
 from patcherex2 import PatchSession
-from patcherex2.components.compilers import (
+from patcherex2.components.allocation_manager.image import ImageDefinedAllocationManager
+from patcherex2.components.compiler import (
     CompilationEngine,
     CompilerPipeline,
     ObjectCompiler,
 )
-from patcherex2.components.compilers.arm import ArmCompiler
-from patcherex2.components.compilers.clang import ClangObjectCompiler
-from patcherex2.components.compilers.elf import ElfCompilationEngine
+from patcherex2.components.compiler.arm import ArmCompiler
+from patcherex2.components.compiler.clang import ClangObjectCompiler
+from patcherex2.components.compiler.elf import ElfCompilationEngine
 from patcherex2.targets import ELF_AMD64_LINUX, ELF_ARM_LINUX, ComponentFactory
 from tests.support.fakes import (
     CallbackAssemblyBackend,
@@ -172,6 +173,11 @@ def test_allocation_manager_receives_analyzer_and_image(patcher):
     assert patcher.allocation_manager.image is patcher.image
 
 
+def test_image_defined_allocator_registers_image_blocks(patcher):
+    assert isinstance(patcher.allocation_manager, ImageDefinedAllocationManager)
+    assert len(patcher.allocation_manager.blocks) > 0
+
+
 def test_assembler_and_compiler_receive_narrow_dependencies(patcher):
     assert patcher.assembler.symbol_resolver is patcher.symbol_resolver
     assert isinstance(patcher.compiler, CompilerPipeline)
@@ -205,7 +211,6 @@ def test_constructor_is_a_pure_component_injection_boundary(patcher):
         disassembler=patcher.disassembler,
         compiler=patcher.compiler,
         utils=patcher.utils,
-        placement_strategy=patcher.placement_strategy,
         load_model=patcher.load_model,
     )
 

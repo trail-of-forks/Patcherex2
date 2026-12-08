@@ -5,15 +5,19 @@ import os
 import re
 import tempfile
 from subprocess import CalledProcessError
+from typing import Self, final, override
 
 from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER, AssetResolver
 from patcherex2.components.command_runner import DEFAULT_COMMAND_RUNNER, CommandRunner
-from patcherex2.components.disassemblers.disassembler import Disassembler, Instruction
+from patcherex2.components.disassembler import Disassembler, Instruction
 
 logger = logging.getLogger(__name__)
 
 
+@final
 class PpcVle(Disassembler):
+    """Disassemble PowerPC variable-length instructions."""
+
     def __init__(
         self,
         asset_resolver: AssetResolver = DEFAULT_ASSET_RESOLVER,
@@ -22,7 +26,8 @@ class PpcVle(Disassembler):
         self.assets_path = asset_resolver.resolve("ppc_vle")
         self.command_runner = command_runner
 
-    def disassemble(self, input: bytes, base=0, **kwargs) -> list[Instruction]:
+    @override
+    def disassemble(self: Self, input: bytes, base: int = 0, **kwargs) -> list[Instruction]:
         with tempfile.TemporaryDirectory() as td:
             with open(os.path.join(td, "code.bin"), "wb") as f:
                 f.write(input)

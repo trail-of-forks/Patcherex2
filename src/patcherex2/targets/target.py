@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from abc import abstractmethod
 from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from typing import (
@@ -11,15 +12,14 @@ from typing import (
 
 from pydantic import Field, SkipValidation, model_validator
 
-from patcherex2.components.allocation_manager import AllocationManager
+from patcherex2.components.allocation_manager import AllocationManager, Allocator
 from patcherex2.components.arch import ArchitectureInfo
 from patcherex2.components.assembler import Assembler
 from patcherex2.components.binary_analyzer import BinaryAnalyzer
-from patcherex2.components.compilers import Compiler
-from patcherex2.components.disassemblers.disassembler import Disassembler
+from patcherex2.components.compiler import Compiler
+from patcherex2.components.disassembler import Disassembler
 from patcherex2.components.image import ImageBackend
-from patcherex2.components.load_models import LoadModel
-from patcherex2.components.placement_strategies import PlacementStrategy
+from patcherex2.components.load_model import LoadModel
 from patcherex2.components.symbol_resolver import SymbolResolver
 from patcherex2.components.utils.utils import Utils
 from patcherex2.models import FrozenPatcherexModel
@@ -30,14 +30,16 @@ type AnalyzerResult = BinaryAnalyzer | AbstractContextManager[BinaryAnalyzer]
 class AssemblerBuilder(Protocol):
     """Construct an assembler from its runtime dependency."""
 
-    def __call__(self, symbol_resolver: SymbolResolver, /) -> Assembler: ...
+    @abstractmethod
+    def __call__(self: Self, symbol_resolver: SymbolResolver, /) -> Assembler: ...
 
 
 class CompilerBuilder(Protocol):
     """Construct a compiler from the materialized component graph."""
 
+    @abstractmethod
     def __call__(
-        self,
+        self: Self,
         *,
         architecture: ArchitectureInfo,
         image: ImageBackend,
@@ -50,58 +52,58 @@ class CompilerBuilder(Protocol):
 class DisassemblerBuilder(Protocol):
     """Construct a disassembler."""
 
-    def __call__(self) -> Disassembler: ...
+    @abstractmethod
+    def __call__(self: Self) -> Disassembler: ...
 
 
 class UtilsBuilder(Protocol):
     """Construct utilities from the materialized component graph."""
 
+    @abstractmethod
     def __call__(
-        self,
+        self: Self,
         *,
         architecture: ArchitectureInfo,
         assembler: Assembler,
         disassembler: Disassembler,
         compiler: Compiler,
         binary_analyzer: BinaryAnalyzer,
-        allocation_manager: AllocationManager,
+        allocation_manager: Allocator,
         image: ImageBackend,
     ) -> Utils: ...
 
 
 @runtime_checkable
-class ImageBackendBuilder(Protocol):
+class ImageBackendBuilder[ImageT: ImageBackend](Protocol):
     """Construct an image backend without additional configuration."""
 
-    def __call__(self, binary_path: str, /) -> ImageBackend: ...
+    @abstractmethod
+    def __call__(self: Self, binary_path: str, /) -> ImageT: ...
 
 
 @runtime_checkable
-class AllocationManagerBuilder(Protocol):
+class AllocationManagerBuilder[ImageT: ImageBackend](Protocol):
     """Construct an allocation manager without additional configuration."""
 
+    @abstractmethod
     def __call__(
-        self, binary_analyzer: BinaryAnalyzer, image: ImageBackend, /
-    ) -> AllocationManager: ...
+        self: Self, binary_analyzer: BinaryAnalyzer, image: ImageT, /
+    ) -> AllocationManager[ImageT]: ...
 
 
 @runtime_checkable
 class BinaryAnalyzerBuilder(Protocol):
     """Construct a binary analyzer without additional configuration."""
 
-    def __call__(self, binary_path: str, image: ImageBackend, /) -> AnalyzerResult: ...
-
-
-class PlacementStrategyBuilder(Protocol):
-    """Construct a placement strategy from target-specific configuration."""
-
-    def __call__(self) -> PlacementStrategy: ...
+    @abstractmethod
+    def __call__(self: Self, binary_path: str, image: ImageBackend, /) -> AnalyzerResult: ...
 
 
 class LoadModelBuilder(Protocol):
     """Construct a load model from target-specific configuration."""
 
-    def __call__(self) -> LoadModel: ...
+    @abstractmethod
+    def __call__(self: Self) -> LoadModel: ...
 
 
 class ComponentFactory[Builder](FrozenPatcherexModel):
@@ -112,14 +114,14 @@ class ComponentFactory[Builder](FrozenPatcherexModel):
     choices: Mapping[str, SkipValidation[Builder]]
 
     @model_validator(mode="after")
-    def validate_default(self) -> Self:
+    def validate_default(self: Self) -> Self:
         if self.default not in self.choices:
             raise ValueError(
                 f"Default {self.role} {self.default!r} is not one of {', '.join(sorted(self.choices))}"
             )
         return self
 
-    def select(self, selected: str | None) -> Builder:
+    def select(self: Self, selected: str | None) -> Builder:
         """Return the selected component builder."""
         name = self.default if selected is None else selected
         try:
@@ -140,13 +142,12 @@ class ArchitectureProfile(FrozenPatcherexModel):
     utilities: ComponentFactory[UtilsBuilder]
 
 
-class ImageProfile(FrozenPatcherexModel):
+class ImageProfile[ImageT: ImageBackend](FrozenPatcherexModel):
     """Image rewriting and allocation policy for a concrete file format."""
 
     name: Annotated[str, Field(min_length=1)]
-    backend: ComponentFactory[ImageBackendBuilder]
-    allocator: ComponentFactory[AllocationManagerBuilder]
-    placement: ComponentFactory[PlacementStrategyBuilder] | None = None
+    backend: ComponentFactory[ImageBackendBuilder[ImageT]]
+    allocator: ComponentFactory[AllocationManagerBuilder[ImageT]]
 
 
 class RuntimeProfile(FrozenPatcherexModel):
@@ -156,12 +157,12 @@ class RuntimeProfile(FrozenPatcherexModel):
     load_model: ComponentFactory[LoadModelBuilder]
 
 
-class TargetDefinition(FrozenPatcherexModel):
+class TargetDefinition[ImageT: ImageBackend](FrozenPatcherexModel):
     """Immutable composition of architecture, image, analysis, and runtime."""
 
     name: Annotated[str, Field(min_length=1)]
     architecture: ArchitectureProfile
-    image: ImageProfile
+    image: ImageProfile[ImageT]
     analyzer: ComponentFactory[BinaryAnalyzerBuilder]
     runtime: RuntimeProfile | None = None
 
@@ -176,11 +177,10 @@ class ComponentSelections(FrozenPatcherexModel):
     image: str | None = None
     allocation_manager: str | None = None
     utilities: str | None = None
-    placement: str | None = None
     load_model: str | None = None
 
 
-class ComponentOverrides(FrozenPatcherexModel):
+class ComponentOverrides[ImageT: ImageBackend](FrozenPatcherexModel):
     """Configured builders and policies supplied by the caller.
 
     Bind configuration in a typed constructor or closure before assembling the
@@ -188,20 +188,19 @@ class ComponentOverrides(FrozenPatcherexModel):
     """
 
     binary_analyzer: BinaryAnalyzerBuilder | None = None
-    image: ImageBackendBuilder | None = None
-    allocation_manager: AllocationManagerBuilder | None = None
-    placement: PlacementStrategy | None = None
+    image: ImageBackendBuilder[ImageT] | None = None
+    allocation_manager: AllocationManagerBuilder[ImageT] | None = None
     load_model: LoadModel | None = None
 
 
-class TargetConfig(FrozenPatcherexModel):
+class TargetConfig[ImageT: ImageBackend](FrozenPatcherexModel):
     """Typed configuration used while materializing a target declaration."""
 
     selections: ComponentSelections = Field(default_factory=ComponentSelections)
-    overrides: ComponentOverrides = Field(default_factory=ComponentOverrides)
+    overrides: ComponentOverrides[ImageT] = Field(default_factory=ComponentOverrides)
 
     @model_validator(mode="after")
-    def reject_conflicting_selections(self) -> Self:
+    def reject_conflicting_selections(self: Self) -> Self:
         """Do not silently discard a selection when the role is overridden."""
         pairs = (
             ("image", self.selections.image, self.overrides.image),
@@ -215,7 +214,6 @@ class TargetConfig(FrozenPatcherexModel):
                 self.selections.allocation_manager,
                 self.overrides.allocation_manager,
             ),
-            ("placement", self.selections.placement, self.overrides.placement),
             ("load_model", self.selections.load_model, self.overrides.load_model),
         )
         for role, selection, override in pairs:

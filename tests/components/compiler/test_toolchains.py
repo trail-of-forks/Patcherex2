@@ -1,6 +1,7 @@
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Self
 
 import pytest
 
@@ -8,30 +9,32 @@ from patcherex2.components.assembler.bcc import BccAssemblyBackend
 from patcherex2.components.assembler.ppc_vle import PpcVleAssemblyBackend
 from patcherex2.components.assets import AssetResolver
 from patcherex2.components.command_runner import CommandRunner
-from patcherex2.components.compilers import ObjectCompiler
-from patcherex2.components.compilers.bcc import BccObjectCompiler
-from patcherex2.components.compilers.clang import ClangObjectCompiler
-from patcherex2.components.compilers.llvm_recomp import LLVMRecompObjectCompiler
-from patcherex2.components.compilers.ppc_vle import PpcVleObjectCompiler
-from patcherex2.components.disassemblers.ppc_vle import PpcVle
+from patcherex2.components.compiler import ObjectCompiler
+from patcherex2.components.compiler.bcc import BccObjectCompiler
+from patcherex2.components.compiler.clang import ClangObjectCompiler
+from patcherex2.components.compiler.llvm_recomp import LLVMRecompObjectCompiler
+from patcherex2.components.compiler.ppc_vle import PpcVleObjectCompiler
+from patcherex2.components.disassembler.ppc_vle import PpcVle
 
 
 class FakeAssetResolver:
     """Resolve test toolchains without touching the package asset store."""
 
-    def resolve(self, name: str) -> Path:
+    def resolve(self: Self, name: str) -> Path:
         directory = "ppc-vle" if name == "ppc_vle" else name
         return Path("/toolchains") / directory
 
 
 class FakeCommandRunner:
+    """Supply toolchain command results for compiler tests."""
+
     def __init__(
         self,
         run: Callable[[Sequence[str]], subprocess.CompletedProcess[bytes]],
     ) -> None:
         self._run = run
 
-    def run(self, command: Sequence[str]) -> subprocess.CompletedProcess[bytes]:
+    def run(self: Self, command: Sequence[str]) -> subprocess.CompletedProcess[bytes]:
         return self._run(command)
 
 

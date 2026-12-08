@@ -8,26 +8,27 @@ first 0x100 bytes are the interrupt vector table
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import AbstractContextManager
-from typing import Any, override
+from typing import Any, Self, override
 
 import capstone
 
-from patcherex2.components.allocation_manager import (
-    AllocationManager,
+from patcherex2.components.allocation_manager.block import (
+    Block,
     FileBlock,
     MappedBlock,
     MemoryBlock,
     MemoryFlag,
 )
+from patcherex2.components.allocation_manager.image import ImageDefinedAllocationManager
 from patcherex2.components.assembler import Assembler
 from patcherex2.components.assembler.keystone import KeystoneAssemblyBackend, keystone
 from patcherex2.components.binary_analyzer.angr import AngrAnalyzer
-from patcherex2.components.compilers import Compiler
-from patcherex2.components.compilers.clang import ClangObjectCompiler
-from patcherex2.components.compilers.elf import create_elf_compiler
-from patcherex2.components.disassemblers.capstone import Capstone
+from patcherex2.components.compiler import Compiler
+from patcherex2.components.compiler.clang import ClangObjectCompiler
+from patcherex2.components.compiler.elf import create_elf_compiler
+from patcherex2.components.disassembler.capstone import Capstone
 from patcherex2.components.image import ImageBackend
 from patcherex2.components.image.raw import RawImageBackend
 from patcherex2.targets.profiles import PPC_LINUX
@@ -60,25 +61,23 @@ class Pegasos2RawImageBackend(RawImageBackend):
             )
 
     @override
-    def initialize_allocation_manager(self, allocation_manager) -> None:
-        allocation_manager.add_block(
-            MappedBlock(
-                file_addr=0,
-                addr=self.load_base,
-                size=self.file_size,
-                is_free=False,
-                flag=MemoryFlag.RX,
-            )
+    def initial_allocation_blocks(self: Self) -> Iterator[Block]:
+        yield MappedBlock(
+            file_addr=0,
+            addr=self.load_base,
+            size=self.file_size,
+            is_free=False,
+            flag=MemoryFlag.RX,
         )
-        allocation_manager.add_block(FileBlock(addr=self.file_size, size=-1))
-        allocation_manager.add_block(MemoryBlock(addr=self.load_base + self.file_size, size=-1))
+        yield FileBlock(addr=self.file_size, size=None)
+        yield MemoryBlock(addr=self.load_base + self.file_size, size=None)
 
     @override
-    def page_alignment(self) -> int:
+    def page_alignment(self: Self) -> int:
         return 4
 
     @override
-    def update_binary_content(self, offset: int, new_content: bytes) -> None:
+    def update_binary_content(self: Self, offset: int, new_content: bytes) -> None:
         end = offset + len(new_content)
         if end > self.max_size:
             raise ValueError(
@@ -88,7 +87,7 @@ class Pegasos2RawImageBackend(RawImageBackend):
         super().update_binary_content(offset, new_content)
 
     @override
-    def append_to_binary_content(self, new_content: bytes) -> None:
+    def append_to_binary_content(self: Self, new_content: bytes) -> None:
         end = self.file_size + len(new_content)
         if end > self.max_size:
             raise ValueError(
@@ -124,7 +123,7 @@ def _capstone_disassembler() -> Any:
 
 
 def _nyxstone_disassembler() -> Any:
-    from patcherex2.components.disassemblers.nyxstone import Nyxstone
+    from patcherex2.components.disassembler.nyxstone import Nyxstone
 
     return Nyxstone("powerpc-unknown-linux-gnu", "7450", "+altivec")
 
@@ -223,19 +222,13 @@ def _analyzer(
     )
 
 
-PEGASOS2_RAW_IMAGE = ImageProfile(
+PEGASOS2_RAW_IMAGE = ImageProfile[Pegasos2RawImageBackend](
     name="pegasos2-raw",
     backend=ComponentFactory(role="image backend", default="raw", choices={"raw": _backend}),
     allocator=ComponentFactory(
         role="allocation manager",
         default="default",
-        choices={
-            "default": lambda analyzer, backend, config=None: AllocationManager(
-                binary_analyzer=analyzer,
-                image=backend,
-                **dict(config or {}),
-            )
-        },
+        choices={"default": ImageDefinedAllocationManager},
     ),
 )
 

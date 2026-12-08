@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Self
 
 from patcherex2.components.binary_analyzer import BinaryAnalyzer
 
@@ -13,7 +14,7 @@ class SymbolResolver:
         self.patch_symbols: dict[str, int] = {}
         self._binary_symbols: dict[str, int] | None = None
 
-    def resolve(self, explicit: Mapping[str, int] | None = None) -> dict[str, int]:
+    def resolve(self: Self, explicit: Mapping[str, int] | None = None) -> dict[str, int]:
         """Return symbols in increasing precedence order."""
         if self._binary_symbols is None:
             self._binary_symbols = {

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import abc
 from collections.abc import Mapping
-from typing import Any, Protocol, final, override, runtime_checkable
+from typing import Any, Protocol, Self, final, override, runtime_checkable
 
 
 @runtime_checkable
@@ -13,7 +13,7 @@ class Compiler(Protocol):
 
     @abc.abstractmethod
     def compile(
-        self,
+        self: Self,
         code: str,
         base: int = 0,
         symbols: Mapping[str, int] | None = None,
@@ -34,7 +34,7 @@ class ObjectCompiler(Protocol):
 
     @abc.abstractmethod
     def compile_object(
-        self,
+        self: Self,
         code: str,
         extension: str = ".c",
         extra_compiler_flags: list[str] | None = None,
@@ -50,7 +50,7 @@ class CompilationEngine(Protocol):
 
     @abc.abstractmethod
     def compile(
-        self,
+        self: Self,
         object_bytes: bytes,
         base: int = 0,
         symbols: Mapping[str, int] | None = None,
@@ -74,7 +74,7 @@ class CompilerPipeline(Compiler):
 
     @override
     def compile(
-        self,
+        self: Self,
         code: str,
         base: int = 0,
         symbols: Mapping[str, int] | None = None,

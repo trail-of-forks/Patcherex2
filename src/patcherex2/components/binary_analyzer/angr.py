@@ -6,7 +6,7 @@ import traceback
 from bisect import bisect_right
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from typing import Any, Protocol, cast, final, override, runtime_checkable
+from typing import Any, Protocol, Self, cast, final, override, runtime_checkable
 
 import angr
 from archinfo import ArchARM
@@ -27,66 +27,88 @@ logger = logging.getLogger(__name__)
 
 
 class AngrMainObjectApi(Protocol):
-    @property
-    def mapped_base(self) -> int: ...
+    """The loaded binary's address mapping and symbol information."""
 
     @property
-    def pic(self) -> bool: ...
+    @abc.abstractmethod
+    def mapped_base(self: Self) -> int: ...
 
     @property
-    def symbols(self) -> Iterable[Any]: ...
+    @abc.abstractmethod
+    def pic(self: Self) -> bool: ...
 
     @property
-    def plt(self) -> Mapping[str, int]: ...
+    @abc.abstractmethod
+    def symbols(self: Self) -> Iterable[Any]: ...
 
-    def addr_to_offset(self, address: int) -> int | None: ...
+    @abc.abstractmethod
+    def addr_to_offset(self: Self, address: int) -> int | None: ...
 
 
 class AngrLoaderApi(Protocol):
+    """Access to the main binary loaded by angr."""
+
     @property
-    def main_object(self) -> AngrMainObjectApi: ...
+    @abc.abstractmethod
+    def main_object(self: Self) -> AngrMainObjectApi: ...
 
 
 class AngrCfgModelApi(Protocol):
-    def get_any_node(self, address: int, *, anyaddr: bool) -> Any: ...
+    """Control-flow graph nodes available for address lookup."""
 
-    def nodes(self) -> Iterable[Any]: ...
+    @abc.abstractmethod
+    def get_any_node(self: Self, address: int, *, anyaddr: bool) -> Any: ...
+
+    @abc.abstractmethod
+    def nodes(self: Self) -> Iterable[Any]: ...
 
 
 class AngrCfgApi(Protocol):
+    """The control-flow graph produced by angr analysis."""
+
     @property
-    def model(self) -> AngrCfgModelApi: ...
+    @abc.abstractmethod
+    def model(self: Self) -> AngrCfgModelApi: ...
 
 
 class AngrProjectApi(Protocol):
-    @property
-    def arch(self) -> Any: ...
+    """The angr project services used to analyze a binary."""
 
     @property
-    def loader(self) -> AngrLoaderApi: ...
+    @abc.abstractmethod
+    def arch(self: Self) -> Any: ...
 
     @property
-    def analyses(self) -> Any: ...
+    @abc.abstractmethod
+    def loader(self: Self) -> AngrLoaderApi: ...
 
     @property
-    def kb(self) -> Any: ...
+    @abc.abstractmethod
+    def analyses(self: Self) -> Any: ...
 
     @property
-    def factory(self) -> Any: ...
+    @abc.abstractmethod
+    def kb(self: Self) -> Any: ...
+
+    @property
+    @abc.abstractmethod
+    def factory(self: Self) -> Any: ...
 
 
 class AngrApi(Protocol):
     """Construct angr projects and their control-flow graphs."""
 
+    @abc.abstractmethod
     def create_project(
-        self,
+        self: Self,
         binary_path: str,
         options: Mapping[str, Any],
         /,
     ) -> AngrProjectApi: ...
 
+    @abc.abstractmethod
     def create_cfg(
-        self,
+        self: Self,
         project: AngrProjectApi,
         options: Mapping[str, Any],
         /,
@@ -98,14 +120,14 @@ class NativeAngrApi:
     """Adapt the installed angr package to the analyzer API."""
 
     def create_project(
-        self,
+        self: Self,
         binary_path: str,
         options: Mapping[str, Any],
     ) -> AngrProjectApi:
         return cast(AngrProjectApi, angr.Project(binary_path, **options))
 
     def create_cfg(
-        self,
+        self: Self,
         project: AngrProjectApi,
         options: Mapping[str, Any],
     ) -> AngrCfgApi:
@@ -120,7 +142,7 @@ class CfgOptionsResolver(Protocol):
     """Callable object that resolves an Angr project API into CFG arguments."""
 
     @abc.abstractmethod
-    def __call__(self, api: AngrProjectApi) -> Mapping[str, Any]:
+    def __call__(self: Self, api: AngrProjectApi) -> Mapping[str, Any]:
         raise NotImplementedError()
 
 
@@ -133,26 +155,16 @@ class AngrAnalyzer(BinaryAnalyzer):
     is eager: instances do not expose a mutable ``angr_cfg_kwargs`` attribute.
     """
 
-    def __init__(
-        self,
-        project: AngrProjectApi,
-        cfg: AngrCfgApi,
-    ) -> None:
-        self.project = project
-        self.cfg = cfg
-        self._load_base = None
-        self._mapping_symbols = None
-
     @classmethod
     @contextmanager
     def load_binary(
-        cls,
+        cls: type[Self],
         binary_path: str,
         angr_kwargs: Mapping[str, Any] | None = None,
         angr_cfg_kwargs: Mapping[str, Any] | CfgOptionsResolver | None = None,
         *,
         api: AngrApi = DEFAULT_ANGR_API,
-    ) -> Generator[AngrAnalyzer]:
+    ) -> Generator[Self]:
         """Load a project and build its CFG before yielding the analyzer.
 
         Args:
@@ -189,39 +201,55 @@ class AngrAnalyzer(BinaryAnalyzer):
         logger.info("Generated CFG with angr")
         yield cls(project, cfg)
 
+    def __init__(
+        self,
+        project: AngrProjectApi,
+        cfg: AngrCfgApi,
+    ) -> None:
+        self.project = project
+        self.cfg = cfg
+        self._load_base = None
+        self._mapping_symbols = None
+
     @property
     @override
-    def load_base(self) -> int:
+    def load_base(self: Self) -> int:
         if self._load_base is None:
             self._load_base = self.project.loader.main_object.mapped_base
         return self._load_base
 
+    @property
+    def mapping_symbols(self: Self) -> list[tuple[int, str]]:
+        if self._mapping_symbols is None:
+            self._mapping_symbols = sorted(
+                (symbol.rebased_addr, symbol.name[:2])
+                for symbol in self.project.loader.main_object.symbols
+                if symbol.name and symbol.name[:2] in {"$a", "$d", "$t"}
+            )
+        return self._mapping_symbols
+
     @override
-    def normalize_addr(self, addr: int) -> int:
+    def normalize_addr(self: Self, addr: int) -> int:
         if self.project.loader.main_object.pic:
             return addr - self.load_base
         return addr
 
     @override
-    def denormalize_addr(self, addr: int) -> int:
+    def denormalize_addr(self: Self, addr: int) -> int:
         if self.project.loader.main_object.pic:
             return addr + self.load_base
         return addr
 
     @override
-    def mem_addr_to_file_offset(self, addr: int) -> int:
+    def mem_addr_to_file_offset(self: Self, addr: int) -> int:
         loader_addr = self.denormalize_addr(addr)
         file_addr = self.project.loader.main_object.addr_to_offset(loader_addr)
         if file_addr is None:
             raise ValueError(f"Memory address {hex(addr)} is not mapped to the file")
         return file_addr
 
-    def _instruction_address(self, loader_addr: int) -> int:
-        address = self.normalize_addr(loader_addr)
-        return address & ~1 if self.is_thumb(address) else address
-
     @override
-    def get_basic_block(self, addr: int) -> BasicBlock:
+    def get_basic_block(self: Self, addr: int) -> BasicBlock:
         # NOTE: angr splits basic blocks at call instructions, so we need to handle this
         if self.is_thumb(addr) and addr % 2 == 0:
             addr += 1
@@ -292,7 +320,7 @@ class AngrAnalyzer(BinaryAnalyzer):
         raise ValueError(f"Cannot find a block containing address {hex(addr)}")
 
     @override
-    def get_instr_bytes_at(self, addr: int, num_instr: int = 1) -> bytes | None:
+    def get_instr_bytes_at(self: Self, addr: int, num_instr: int = 1) -> bytes | None:
         addr += 1 if self.is_thumb(addr) else 0
         addr = self.denormalize_addr(addr)
         # TODO: Special handling for delay slot, when there is a call instr with delay slot
@@ -300,7 +328,7 @@ class AngrAnalyzer(BinaryAnalyzer):
         return self.project.factory.block(addr, num_inst=num_instr).bytes
 
     @override
-    def get_unused_funcs(self) -> list[FunctionInfo]:
+    def get_unused_funcs(self: Self) -> list[FunctionInfo]:
         logger.info("Getting unused functions with angr")
         unused_funcs: list[FunctionInfo] = []
         assert self.cfg is not None
@@ -321,12 +349,12 @@ class AngrAnalyzer(BinaryAnalyzer):
         return unused_funcs
 
     @override
-    def iter_symbols(self) -> Iterator[Symbol]:
+    def iter_symbols(self: Self) -> Iterator[Symbol]:
         logger.info("Getting all symbols with angr")
         main_object = self.project.loader.main_object
         plt = getattr(main_object, "plt", {})
         for symbol in main_object.symbols:
-            if not symbol.name or getattr(symbol, "is_common", False):
+            if not symbol.name or symbol.is_common:
                 continue
             # ARM mapping symbols ($a/$t/$d) mark instruction-set regions rather
             # than named data or code. _arm_mapping_symbols reads them directly
@@ -359,7 +387,11 @@ class AngrAnalyzer(BinaryAnalyzer):
             )
 
     @override
-    def get_function(self, name_or_addr: int | str) -> FunctionInfo | None:
+    def get_all_symbols(self: Self) -> dict[str, MappedSymbol]:
+        return super().get_all_symbols()
+
+    @override
+    def get_function(self: Self, name_or_addr: int | str) -> FunctionInfo | None:
         assert self.cfg is not None
         if isinstance(name_or_addr, (str, int)):
             if isinstance(name_or_addr, int):
@@ -376,39 +408,7 @@ class AngrAnalyzer(BinaryAnalyzer):
         else:
             raise TypeError(f"Invalid type for name_or_addr: {type(name_or_addr)}")
 
-    @property
-    def mapping_symbols(self) -> list[tuple[int, str]]:
-        if self._mapping_symbols is None:
-            self._mapping_symbols = sorted(
-                (symbol.rebased_addr, symbol.name[:2])
-                for symbol in self.project.loader.main_object.symbols
-                if symbol.name and symbol.name[:2] in {"$a", "$d", "$t"}
-            )
-        return self._mapping_symbols
-
-    def _mapping_thumb_mode(self, addr: int) -> tuple[bool, bool | None]:
-        index = bisect_right(self.mapping_symbols, (addr, "\uffff")) - 1
-        if index < 0:
-            return False, None
-        _, kind = self.mapping_symbols[index]
-        if kind == "$t":
-            return True, True
-        if kind == "$a":
-            return True, False
-        return True, None
-
-    def _cfg_thumb_mode(self, addr: int) -> bool | None:
-        candidates = (addr, addr + 1) if addr % 2 == 0 else (addr,)
-        modes = {
-            node.thumb
-            for node in self.cfg.model.nodes()
-            if any(candidate in node.instruction_addrs for candidate in candidates)
-        }
-        if len(modes) != 1:
-            return None
-        return modes.pop()
-
-    def thumb_mode(self, addr: int) -> bool | None:
+    def thumb_mode(self: Self, addr: int) -> bool | None:
         """Return the ARM instruction mode, or None when it is unknown."""
         if not isinstance(self.project.arch, ArchARM):
             return False
@@ -426,7 +426,7 @@ class AngrAnalyzer(BinaryAnalyzer):
         return None
 
     @override
-    def is_thumb(self, addr: int) -> bool:
+    def is_thumb(self: Self, addr: int) -> bool:
         mode = self.thumb_mode(addr)
         if mode is None:
             addr = self.denormalize_addr(addr)
@@ -434,3 +434,29 @@ class AngrAnalyzer(BinaryAnalyzer):
                 f"Cannot determine ARM instruction mode at {hex(addr)}"
             )
         return mode
+
+    def _instruction_address(self: Self, loader_addr: int) -> int:
+        address = self.normalize_addr(loader_addr)
+        return address & ~1 if self.is_thumb(address) else address
+
+    def _mapping_thumb_mode(self: Self, addr: int) -> tuple[bool, bool | None]:
+        index = bisect_right(self.mapping_symbols, (addr, "\uffff")) - 1
+        if index < 0:
+            return False, None
+        _, kind = self.mapping_symbols[index]
+        if kind == "$t":
+            return True, True
+        if kind == "$a":
+            return True, False
+        return True, None
+
+    def _cfg_thumb_mode(self: Self, addr: int) -> bool | None:
+        candidates = (addr, addr + 1) if addr % 2 == 0 else (addr,)
+        modes = {
+            node.thumb
+            for node in self.cfg.model.nodes()
+            if any(candidate in node.instruction_addrs for candidate in candidates)
+        }
+        if len(modes) != 1:
+            return None
+        return modes.pop()

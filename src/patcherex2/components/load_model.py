@@ -1,20 +1,25 @@
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Protocol, Self, override, runtime_checkable
 
 from patcherex2.patch.instruction import InsertInstructionPatch
 
 if TYPE_CHECKING:
+    from patcherex2.components.allocation_manager.block import MappedBlock
     from patcherex2.session import PatchSession
 
 
-class LoadModel(ABC):
+__all__ = ["ArmBareMetalLoadModel", "LoadModel"]
+
+
+@runtime_checkable
+class LoadModel(Protocol):
     """Describes how file-backed placements become runtime memory."""
 
     @abstractmethod
-    def prepare(self, patcher: PatchSession) -> None:
+    def prepare(self: Self, patcher: PatchSession) -> None:
         """Add any runtime initialization required before image finalization."""
 
 
@@ -25,7 +30,7 @@ class ArmBareMetalLoadModel(LoadModel):
         self.insert_points = _normalize_insert_points(insert_points)
 
     @override
-    def prepare(self, patcher: PatchSession) -> None:
+    def prepare(self: Self, patcher: PatchSession) -> None:
         assembly = _copy_to_ram_assembly(patcher.allocation_manager.new_mapped_blocks)
         if not assembly:
             return
@@ -46,15 +51,15 @@ def _normalize_insert_points(insert_points: Iterable[int]) -> list[int]:
     return normalized
 
 
-def _copy_to_ram_assembly(blocks) -> str:
+def _copy_to_ram_assembly(blocks: Iterable[MappedBlock]) -> str:
     assembly = ""
     for index, block in enumerate(blocks):
-        if block.mem_addr == block.load_mem_addr:
+        if block.addr == block.load_addr:
             continue
         label = f"patcherex_copy_{index}"
         assembly += f"""
-ldr r0, ={hex(block.load_mem_addr)}
-ldr r1, ={hex(block.mem_addr)}
+ldr r0, ={hex(block.load_addr)}
+ldr r1, ={hex(block.addr)}
 ldr r2, ={hex(block.size)}
 {label}:
 ldrb r3, [r0], #1

@@ -1,5 +1,5 @@
 import logging
-from typing import Any, SupportsBytes, cast, override
+from typing import Any, Self, SupportsBytes, cast, override
 
 import keystone
 
@@ -17,7 +17,7 @@ class KeystoneAssemblyBackend(AssemblyBackend):
         self.ks: keystone.Ks = keystone.Ks(arch, mode)
 
     @override
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         if is_thumb:
             raise ValueError("This Keystone backend does not support Thumb mode")
         try:

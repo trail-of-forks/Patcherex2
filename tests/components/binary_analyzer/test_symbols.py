@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Iterator
+from typing import Self, override
 
 from patcherex2.components.binary_analyzer import BinaryAnalyzer
 from patcherex2.components.binary_analyzer.symbol import MappedSymbol, Symbol
@@ -12,10 +13,12 @@ class AnalyzerWithDuplicateSymbols(FakeBinaryAnalyzer):
         super().__init__()
         self._duplicate_symbols = tuple(symbols)
 
-    def iter_symbols(self) -> Iterator[Symbol]:
+    @override
+    def iter_symbols(self: Self) -> Iterator[Symbol]:
         yield from self._duplicate_symbols
 
-    def get_all_symbols(self) -> dict[str, MappedSymbol]:
+    @override
+    def get_all_symbols(self: Self) -> dict[str, MappedSymbol]:
         return BinaryAnalyzer.get_all_symbols(self)
 
 

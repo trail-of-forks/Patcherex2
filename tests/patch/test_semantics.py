@@ -3,7 +3,7 @@ from typing import cast
 
 import pytest
 
-from patcherex2.components.allocation_manager import MappedBlock
+from patcherex2.components.allocation_manager.block import MappedBlock
 from patcherex2.components.arch.x86 import X86
 from patcherex2.components.binary_analyzer import FunctionInfo
 from patcherex2.components.utils.utils import Utils
@@ -56,6 +56,8 @@ class FakePatchContext:
 
 
 class FakePatchUtils:
+    """Supply code allocation and trampoline operations to patch tests."""
+
     def __init__(
         self,
         allocate_generated_code: Callable[..., tuple[MappedBlock, bytes]],
@@ -274,7 +276,7 @@ def apply_addressed_c_function_patch():
     def allocate_generated_code(initial_size, build, **_kwargs):
         initial_sizes.append(initial_size)
         block = MappedBlock(addr=0x3000, file_addr=0x300, size=1, is_free=False)
-        return block, build(block.mem_addr)
+        return block, build(block.addr)
 
     patcher = FakePatchContext(
         image=image,

@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import re
-from abc import ABC
-from typing import Annotated, final
+from typing import Self, final
 
-from pydantic import Field
+from pydantic import NonNegativeInt
 
 from patcherex2.models import FrozenPatcherexModel
 
@@ -30,18 +29,18 @@ ASM_SYMBOL_NAME_RE: re.Pattern[str] = re.compile(r"^[^\s<>]+$")
 C_SYMBOL_NAME_RE: re.Pattern[str] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-class Symbol(FrozenPatcherexModel, ABC):
+class Symbol(FrozenPatcherexModel):
     """A named symbol within a target binary."""
 
     name: str
 
     @property
-    def is_asm_usable(self) -> bool:
+    def is_asm_usable(self: Self) -> bool:
         """Whether patch assembly can reference this symbol."""
         return bool(ASM_SYMBOL_NAME_RE.match(self.name))
 
     @property
-    def is_c_usable(self) -> bool:
+    def is_c_usable(self: Self) -> bool:
         """Whether patch C code can declare this symbol ``extern``."""
         return bool(C_SYMBOL_NAME_RE.match(self.name))
 
@@ -54,7 +53,7 @@ class MappedSymbol(Symbol):
     is not enough, there has to be something to point it at.
     """
 
-    addr: Annotated[int, Field(ge=0)]
+    addr: NonNegativeInt
 
     is_stub: bool = False
 

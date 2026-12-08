@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, NonNegativeInt, PositiveInt
 
 from patcherex2.models import FrozenPatcherexModel
 
-JumpReachability = Callable[[int, int], bool]
-RegisterMap = Mapping[str, Mapping[int, Sequence[str]]]
+type JumpReachability = Callable[[int, int], bool]
+type RegisterMap = Mapping[str, Mapping[int, Sequence[str]]]
 
 
 def _reject_zero(value: int) -> int:
@@ -17,7 +17,7 @@ def _reject_zero(value: int) -> int:
     return value
 
 
-InstructionSize = Annotated[int, Field(ge=-1), AfterValidator(_reject_zero)]
+type InstructionSize = Annotated[int, Field(ge=-1), AfterValidator(_reject_zero)]
 
 
 def mips_jump_is_reachable(source_addr: int, target_addr: int) -> bool:
@@ -30,18 +30,18 @@ class ArchitectureInfo(FrozenPatcherexModel):
 
     elf_arch: Mapping[str, str]
     nop_bytes: bytes
-    nop_size: Annotated[int, Field(gt=0)]
+    nop_size: PositiveInt
     jmp_asm: str
-    jmp_size: Annotated[int, Field(gt=0)]
-    alignment: Annotated[int, Field(gt=0)]
-    bits: Annotated[int, Field(gt=0)]
+    jmp_size: PositiveInt
+    alignment: PositiveInt
+    bits: PositiveInt
     is_variable_length_isa: bool
     instr_size: InstructionSize
     call_asm: str
     pc_reg_names: Sequence[str]
     save_context_asm: str
     restore_context_asm: str
-    jmp_max_distance: Annotated[int, Field(ge=0)] | None = None
+    jmp_max_distance: NonNegativeInt | None = None
     jump_reachability: JumpReachability | None = None
     non_pic_compiler_flags: Sequence[str] = ()
     cc: Mapping[str, Sequence[str]] = Field(default_factory=dict)
@@ -53,14 +53,14 @@ class ArchitectureInfo(FrozenPatcherexModel):
     subregisters_float: RegisterMap = Field(default_factory=dict)
 
     @property
-    def regs(self) -> list[str]:
+    def regs(self: Self) -> list[str]:
         return list(self.subregisters)
 
     @property
-    def regs_float(self) -> list[str]:
+    def regs_float(self: Self) -> list[str]:
         return list(self.subregisters_float)
 
-    def is_jump_reachable(self, source_addr: int, target_addr: int) -> bool:
+    def is_jump_reachable(self: Self, source_addr: int, target_addr: int) -> bool:
         if self.jump_reachability is not None:
             return self.jump_reachability(source_addr, target_addr)
         if self.jmp_max_distance is None:

@@ -3,9 +3,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from functools import partial
-from typing import TYPE_CHECKING, Any, final, override
+from typing import TYPE_CHECKING, Any, Self, final, override
 
-from patcherex2.components.allocation_manager import MemoryFlag
+from patcherex2.components.allocation_manager.block import MemoryFlag
 from patcherex2.patch import Patch
 
 if TYPE_CHECKING:
@@ -43,7 +43,7 @@ class ModifyFunctionPatch(Patch):
         self.compile_opts = kwargs.get("compile_opts", {})
 
     @override
-    def apply(self, p: PatchSession) -> None:
+    def apply(self: Self, p: PatchSession) -> None:
         """Apply the function replacement to a patch session."""
         func = p.binary_analyzer.get_function(self.addr_or_name)
         if func is None:
@@ -80,7 +80,7 @@ class ModifyFunctionPatch(Patch):
         p.image.update_binary_content(file_addr, compiled)
 
     def _create_detour_target(
-        self,
+        self: Self,
         p: PatchSession,
         source_addr: int,
         initial_compiled: bytes,
@@ -99,10 +99,10 @@ class ModifyFunctionPatch(Patch):
             flag=MemoryFlag.RX,
             allocation_options=lambda _requested_size: p.utils.jump_allocation_options(source_addr),
         )
-        return block.mem_addr, block.file_addr, compiled
+        return block.addr, block.file_addr, compiled
 
     def _install_detour(
-        self,
+        self: Self,
         p: PatchSession,
         source_addr: int,
         target_addr: int,

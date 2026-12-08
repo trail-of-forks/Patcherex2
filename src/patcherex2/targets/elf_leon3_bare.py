@@ -1,12 +1,9 @@
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import AbstractContextManager
-from typing import Any, override
+from typing import Any, Self, override
 
-from patcherex2.components.allocation_manager import (
-    MappedBlock,
-    MemoryFlag,
-)
+from patcherex2.components.allocation_manager.block import Block, MappedBlock, MemoryFlag
 from patcherex2.components.binary_analyzer.angr import AngrAnalyzer
 from patcherex2.components.binary_analyzer.ghidra import GhidraAnalyzer
 from patcherex2.components.image import ImageBackend
@@ -21,7 +18,7 @@ class Leon3ElfImageBackend(ElfImageBackend):
     """ELF backend for the LEON3 bare-metal memory layout."""
 
     @override
-    def _init_memory_analysis(self, allocation_manager) -> None:
+    def initial_allocation_blocks(self: Self) -> Iterator[Block]:
         # remove all non-RWX segments
         self._segments = [s for s in self._segments if s["p_flags"] & 0b111 == 0b111]
         block = MappedBlock(
@@ -31,7 +28,7 @@ class Leon3ElfImageBackend(ElfImageBackend):
             is_free=False,
             flag=MemoryFlag.RWX,
         )
-        allocation_manager.add_block(block)
+        yield block
 
 
 def _leon3_backend(binary_path: str) -> Leon3ElfImageBackend:

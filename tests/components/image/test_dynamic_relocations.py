@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import struct
 import subprocess
+from typing import Self
 
 import pytest
 from elftools.elf.dynamic import DynamicSection
@@ -152,24 +153,11 @@ def _run(path: str):
 
 
 class TestEmitDynamicRelocations:
+    """Verify the structure and runtime behavior of emitted ELF relocations."""
+
     PIE = str(TEST_BINARIES / "amd64/printf_pie")
 
-    def _patch(self, tmp_path, relocs) -> str:
-        out = str(tmp_path / "patched")
-        with PatchSession.load_binary(
-            TEST_BINARIES / "amd64/printf_pie",
-            target=ELF_AMD64_LINUX,
-            config=TargetConfig(selections=ComponentSelections(binary_analyzer="angr")),
-        ) as p:
-            assert isinstance(p.image, ElfImageBackend)
-            if relocs:
-                p.image.add_dynamic_relocations(relocs)
-            p.apply_patches()
-            p.save_binary(out)
-        os.chmod(out, 0o755)
-        return out
-
-    def test_rebuilt_rela_is_structurally_valid(self, tmp_path):
+    def test_rebuilt_rela_is_structurally_valid(self: Self, tmp_path) -> None:
         off, addend = _first_relative(self.PIE)
         with open(self.PIE, "rb") as f:
             before = _dyn_tags(ELFFile(f))
@@ -185,13 +173,13 @@ class TestEmitDynamicRelocations:
             (e[1] & 0xFFFFFFFF) == R_X86_64_RELATIVE for e in entries[: after["DT_RELACOUNT"]]
         )
 
-    def test_patched_binary_runs_identically(self, tmp_path):
+    def test_patched_binary_runs_identically(self: Self, tmp_path) -> None:
         baseline = _run(self.PIE)
         off, addend = _first_relative(self.PIE)
         out = self._patch(tmp_path, [(off, R_X86_64_RELATIVE, addend)])
         assert _run(out) == baseline
 
-    def test_broken_reloc_fails_to_run(self, tmp_path):
+    def test_broken_reloc_fails_to_run(self: Self, tmp_path) -> None:
         baseline = _run(self.PIE)
         with open(self.PIE, "rb") as f:
             off = _rela_file_off(ELFFile(f), _dyn_tags(ELFFile(f)))
@@ -204,3 +192,18 @@ class TestEmitDynamicRelocations:
             f.write(data)
         os.chmod(broken, 0o755)
         assert _run(broken) != baseline
+
+    def _patch(self: Self, tmp_path, relocs) -> str:
+        out = str(tmp_path / "patched")
+        with PatchSession.load_binary(
+            TEST_BINARIES / "amd64/printf_pie",
+            target=ELF_AMD64_LINUX,
+            config=TargetConfig(selections=ComponentSelections(binary_analyzer="angr")),
+        ) as p:
+            assert isinstance(p.image, ElfImageBackend)
+            if relocs:
+                p.image.add_dynamic_relocations(relocs)
+            p.apply_patches()
+            p.save_binary(out)
+        os.chmod(out, 0o755)
+        return out

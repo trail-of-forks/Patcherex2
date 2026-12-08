@@ -2,20 +2,18 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from types import ModuleType
-from typing import Any
+from typing import Any, Self, override
+from unittest.mock import Mock
 
-from patcherex2.components.allocation_manager import (
-    Allocator,
-    Block,
-    MappedBlock,
-    MemoryFlag,
-)
+from patcherex2.components.allocation_manager import Allocator
+from patcherex2.components.allocation_manager.block import Block, MappedBlock, MemoryFlag
 from patcherex2.components.assembler import Assembler
 from patcherex2.components.binary_analyzer import BasicBlock, FunctionInfo
 from patcherex2.components.binary_analyzer.ida import IDAAnalyzer, IdaBlock, IdaFunction
 from patcherex2.components.binary_analyzer.symbol import MappedSymbol, Symbol
-from patcherex2.components.disassemblers.disassembler import Disassembler, Instruction
+from patcherex2.components.disassembler import Disassembler, Instruction
 from patcherex2.components.image import ImageBackend
+from patcherex2.components.image.bare_elf import BareMetalElfImageBackend
 from patcherex2.components.symbol_resolver import SymbolResolver
 
 
@@ -42,56 +40,55 @@ class FakeBinaryAnalyzer:
         self._is_thumb = is_thumb or (lambda _address: False)
 
     @property
-    def load_base(self) -> int:
+    def load_base(self: Self) -> int:
         return self._load_base
 
-    def normalize_addr(self, addr: int) -> int:
+    def normalize_addr(self: Self, addr: int) -> int:
         return addr
 
-    def denormalize_addr(self, addr: int) -> int:
+    def denormalize_addr(self: Self, addr: int) -> int:
         return addr
 
-    def mem_addr_to_file_offset(self, addr: int) -> int:
+    def mem_addr_to_file_offset(self: Self, addr: int) -> int:
         return self._map_address(addr)
 
-    def get_basic_block(self, addr: int) -> BasicBlock:
+    def get_basic_block(self: Self, addr: int) -> BasicBlock:
         if self._get_block is None:
             raise AssertionError("get_basic_block was not configured")
         return self._get_block(addr)
 
-    def get_instr_bytes_at(self, addr: int, num_instr: int = 1) -> bytes | None:
+    def get_instr_bytes_at(self: Self, addr: int, num_instr: int = 1) -> bytes | None:
         if self._get_instructions is None:
             raise AssertionError("get_instr_bytes_at was not configured")
         return self._get_instructions(addr, num_instr)
 
-    def get_unused_funcs(self) -> list[FunctionInfo]:
+    def get_unused_funcs(self: Self) -> list[FunctionInfo]:
         return []
 
-    def iter_symbols(self) -> Iterator[Symbol]:
+    def iter_symbols(self: Self) -> Iterator[Symbol]:
         yield from self._symbols.values()
 
-    def get_all_symbols(self) -> dict[str, MappedSymbol]:
+    def get_all_symbols(self: Self) -> dict[str, MappedSymbol]:
         return dict(self._symbols)
 
-    def get_function(self, name_or_addr: int | str) -> FunctionInfo | None:
+    def get_function(self: Self, name_or_addr: int | str) -> FunctionInfo | None:
         if self._get_function is None:
             return None
         return self._get_function(name_or_addr)
 
-    def is_thumb(self, addr: int) -> bool:
+    def is_thumb(self: Self, addr: int) -> bool:
         return self._is_thumb(addr)
 
 
 class FakeCompiler:
     """Compiler protocol implementation backed by a test callback."""
 
-    preserve_none = False
-
     def __init__(self, compile_code: Callable[..., bytes] | None = None) -> None:
+        self.preserve_none: bool = False
         self._compile_code = compile_code or (lambda *_args, **_kwargs: b"")
 
     def compile(
-        self,
+        self: Self,
         code: str,
         base: int = 0,
         symbols: Mapping[str, int] | None = None,
@@ -117,7 +114,7 @@ class CallbackAssemblyBackend:
     def __init__(self, assemble: Callable[..., bytes]) -> None:
         self._assemble = assemble
 
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         return self._assemble(code, base=base, is_thumb=is_thumb)
 
 
@@ -136,8 +133,19 @@ class FakeDisassembler(Disassembler):
     def __init__(self, disassemble: Callable[..., list[Instruction]] | None = None) -> None:
         self._disassemble = disassemble or (lambda *_args, **_kwargs: [])
 
-    def disassemble(self, input: bytes, base: int = 0, **kwargs: Any) -> list[Instruction]:
+    @override
+    def disassemble(self: Self, input: bytes, base: int = 0, **kwargs: Any) -> list[Instruction]:
         return self._disassemble(input, base=base, **kwargs)
+
+
+def make_bare_elf_image(file_offset: int, alignment: int) -> BareMetalElfImageBackend:
+    """Provide ELF layout facts for tests that allocate without parsing a file."""
+    image = Mock(spec=BareMetalElfImageBackend)
+    image.next_file_offset.return_value = file_offset
+    image.page_alignment.return_value = alignment
+    image.occupied_load_ranges.return_value = []
+    image.occupied_runtime_ranges.return_value = []
+    return image
 
 
 class FakeImageBackend(ImageBackend):
@@ -157,30 +165,36 @@ class FakeImageBackend(ImageBackend):
         self._minimum_address = minimum_address
 
     @property
-    def is_position_independent(self) -> bool:
+    @override
+    def is_position_independent(self: Self) -> bool:
         return self._position_independent
 
-    def finalize(self, allocation_manager, binary_analyzer) -> None:
+    @property
+    def updates(self: Self) -> list[tuple[int, bytes]]:
+        return [(update.offset, update.content) for update in self.file_updates]
+
+    @override
+    def finalize(self: Self, allocation_manager, binary_analyzer) -> None:
         del allocation_manager, binary_analyzer
 
-    def save_binary(self, filename: str | None = None) -> None:
+    @override
+    def save_binary(self: Self, filename: str | None = None) -> None:
         del filename
 
-    def get_binary_content(self, offset: int, size: int) -> bytes:
+    @override
+    def get_binary_content(self: Self, offset: int, size: int) -> bytes:
         size = self._read_size(offset, size)
         return self._overlay_file_updates(offset, b"\x00" * size)
 
-    def page_alignment(self) -> int:
+    @override
+    def page_alignment(self: Self) -> int:
         return self._alignment
 
-    def minimum_memory_address_for_new_segment(self, file_offset: int) -> int | None:
+    @override
+    def minimum_memory_address_for_new_segment(self: Self, file_offset: int) -> int | None:
         if self._minimum_address is None:
             return None
         return self._minimum_address(file_offset)
-
-    @property
-    def updates(self) -> list[tuple[int, bytes]]:
-        return [(update["offset"], update["content"]) for update in self.file_updates]
 
 
 class FakeAllocator:
@@ -196,7 +210,7 @@ class FakeAllocator:
         self._allocation_factory = allocation_factory
 
     def allocate(
-        self,
+        self: Self,
         size: int,
         *,
         flag: MemoryFlag = MemoryFlag.RWX,
@@ -217,7 +231,7 @@ class FakeAllocator:
             return self._allocation_factory(size, options)
         return MappedBlock(file_addr=0, addr=0x5000, size=size, is_free=False, flag=flag)
 
-    def free(self, block: Block) -> None:
+    def free(self: Self, block: Block) -> None:
         block.is_free = True
         self.freed.append(block)
 
@@ -230,6 +244,8 @@ class FakeLoadModelContext:
 
 
 class FakeIdaFunction:
+    """An IDA test function with known bounds and instruction addresses."""
+
     def __init__(
         self,
         *,
@@ -243,17 +259,21 @@ class FakeIdaFunction:
         self.flags = flags
         self._instruction_addresses = tuple(instruction_addresses)
 
-    def code_items(self) -> Iterable[int]:
+    def code_items(self: Self) -> Iterable[int]:
         return self._instruction_addresses
 
 
 class FakeIdaBlock:
+    """A basic block with known bounds for IDA tests."""
+
     def __init__(self, start: int, end: int) -> None:
         self.start_ea = start
         self.end_ea = end
 
 
 class FakeIdaSegment:
+    """A segment with known type and permissions for IDA tests."""
+
     def __init__(self, segment_type: int, permissions: int = 0) -> None:
         self.type = segment_type
         self.perm = permissions
@@ -303,67 +323,67 @@ class FakeIdaApi(ModuleType):
         self._register_number = register_number
         self._segment_register = segment_register or (lambda _address, _register: 0)
 
-    def get_nlist_size(self) -> int:
+    def get_nlist_size(self: Self) -> int:
         return len(self.entries)
 
-    def get_nlist_name(self, index: int) -> str | None:
+    def get_nlist_name(self: Self, index: int) -> str | None:
         return self.entries[index][0]
 
-    def get_nlist_ea(self, index: int) -> int:
+    def get_nlist_ea(self: Self, index: int) -> int:
         return self.entries[index][1]
 
-    def get_name_ea(self, bad_address: int, name: str) -> int:
+    def get_name_ea(self: Self, bad_address: int, name: str) -> int:
         return next((address for entry, address in self.entries if entry == name), bad_address)
 
-    def get_imagebase(self) -> int:
+    def get_imagebase(self: Self) -> int:
         return self._image_base
 
-    def inf_is_dll(self) -> bool:
+    def inf_is_dll(self: Self) -> bool:
         return self._is_dll
 
-    def get_file_type_name(self) -> str:
+    def get_file_type_name(self: Self) -> str:
         return self._file_type
 
-    def get_fileregion_offset(self, address: int) -> int:
+    def get_fileregion_offset(self: Self, address: int) -> int:
         return self._file_offset(address)
 
-    def get_func(self, address: int) -> FakeIdaFunction | None:
+    def get_func(self: Self, address: int) -> FakeIdaFunction | None:
         if self._function_for is not None:
             return self._function_for(address)
         return self.functions.get(address)
 
-    def get_func_qty(self) -> int:
+    def get_func_qty(self: Self) -> int:
         return len(self.indexed_functions)
 
-    def getn_func(self, index: int) -> FakeIdaFunction | None:
+    def getn_func(self: Self, index: int) -> FakeIdaFunction | None:
         return self.indexed_functions[index]
 
     def XrefsTo(  # noqa: N802 - matches the injected IDA API.
-        self, address: int, flags: int
+        self: Self, address: int, flags: int
     ) -> Iterable[object]:
         del flags
         return self._xrefs_to(address)
 
     def FlowChart(  # noqa: N802 - matches the injected IDA API.
-        self, *, f: IdaFunction, flags: int
+        self: Self, *, f: IdaFunction, flags: int
     ) -> Iterable[IdaBlock]:
         del flags
         return self._blocks_for(f)
 
-    def get_item_size(self, address: int) -> int:
+    def get_item_size(self: Self, address: int) -> int:
         return self._item_size(address)
 
-    def get_bytes(self, address: int, size: int) -> bytes:
+    def get_bytes(self: Self, address: int, size: int) -> bytes:
         return self._item_bytes(address, size)
 
-    def str2reg(self, name: str) -> int:
+    def str2reg(self: Self, name: str) -> int:
         del name
         return self._register_number
 
-    def get_sreg(self, address: int, register: int) -> int:
+    def get_sreg(self: Self, address: int, register: int) -> int:
         return self._segment_register(address, register)
 
-    def getseg(self, address: int) -> FakeIdaSegment | None:
+    def getseg(self: Self, address: int) -> FakeIdaSegment | None:
         return self._segment_for(address)
 
 

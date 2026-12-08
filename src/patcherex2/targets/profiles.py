@@ -6,9 +6,9 @@ import archinfo
 import capstone
 
 from patcherex2.components.allocation_manager import (
-    AllocationManager,
     Allocator,
 )
+from patcherex2.components.allocation_manager.image import ImageDefinedAllocationManager
 from patcherex2.components.arch import ArchitectureInfo
 from patcherex2.components.arch.aarch64 import AARCH64
 from patcherex2.components.arch.amd64 import AMD64
@@ -36,22 +36,22 @@ from patcherex2.components.binary_analyzer import BinaryAnalyzer
 from patcherex2.components.binary_analyzer.angr import AngrAnalyzer
 from patcherex2.components.binary_analyzer.ghidra import GhidraAnalyzer
 from patcherex2.components.binary_analyzer.ida import IDAAnalyzer
-from patcherex2.components.compilers import Compiler
-from patcherex2.components.compilers.arm import ArmCompiler
-from patcherex2.components.compilers.bcc import BccObjectCompiler
-from patcherex2.components.compilers.clang import ClangObjectCompiler
-from patcherex2.components.compilers.elf import create_elf_compiler
-from patcherex2.components.compilers.llvm_recomp import (
+from patcherex2.components.compiler import Compiler
+from patcherex2.components.compiler.arm import ArmCompiler
+from patcherex2.components.compiler.bcc import BccObjectCompiler
+from patcherex2.components.compiler.clang import ClangObjectCompiler
+from patcherex2.components.compiler.elf import create_elf_compiler
+from patcherex2.components.compiler.llvm_recomp import (
     LLVMRecompObjectCompiler,
 )
-from patcherex2.components.compilers.ppc_vle import PpcVleObjectCompiler
-from patcherex2.components.disassemblers.capstone import Capstone
-from patcherex2.components.disassemblers.capstone_arm import CapstoneArm
-from patcherex2.components.disassemblers.disassembler import Disassembler
-from patcherex2.components.disassemblers.nyxstone import (
+from patcherex2.components.compiler.ppc_vle import PpcVleObjectCompiler
+from patcherex2.components.disassembler import Disassembler
+from patcherex2.components.disassembler.capstone import Capstone
+from patcherex2.components.disassembler.capstone_arm import CapstoneArm
+from patcherex2.components.disassembler.nyxstone import (
     Nyxstone as NyxstoneDisassembler,
 )
-from patcherex2.components.disassemblers.ppc_vle import PpcVle as PpcVleDisassembler
+from patcherex2.components.disassembler.ppc_vle import PpcVle as PpcVleDisassembler
 from patcherex2.components.image import ImageBackend
 from patcherex2.components.image.elf import ElfImageBackend
 from patcherex2.components.image.ihex import IHexImageBackend
@@ -246,33 +246,23 @@ def _ihex_backend(binary_path: str) -> IHexImageBackend:
     return IHexImageBackend(binary_path)
 
 
-def _allocator(
-    binary_analyzer: BinaryAnalyzer,
-    image: ImageBackend,
-) -> AllocationManager:
-    return AllocationManager(
-        binary_analyzer=binary_analyzer,
-        image=image,
-    )
-
-
-ELF_IMAGE = ImageProfile(
+ELF_IMAGE = ImageProfile[ElfImageBackend](
     name="elf",
     backend=ComponentFactory(role="image backend", default="elf", choices={"elf": _elf_backend}),
     allocator=ComponentFactory(
         role="allocation manager",
         default="default",
-        choices={"default": _allocator},
+        choices={"default": ImageDefinedAllocationManager},
     ),
 )
 
-IHEX_IMAGE = ImageProfile(
+IHEX_IMAGE = ImageProfile[IHexImageBackend](
     name="ihex",
     backend=ComponentFactory(role="image backend", default="ihex", choices={"ihex": _ihex_backend}),
     allocator=ComponentFactory(
         role="allocation manager",
         default="default",
-        choices={"default": _allocator},
+        choices={"default": ImageDefinedAllocationManager},
     ),
 )
 
