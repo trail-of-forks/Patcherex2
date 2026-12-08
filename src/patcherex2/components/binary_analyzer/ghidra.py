@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import logging
 import tempfile
+from abc import abstractmethod
 from collections.abc import Generator, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
-from typing import Any, Protocol, cast, final, override
+from typing import Any, ClassVar, Protocol, Self, cast, final, override
 
 from patcherex2.components.binary_analyzer import (
     BasicBlock,
@@ -23,16 +24,25 @@ logger = logging.getLogger(__name__)
 
 
 class GhidraAddressApi(Protocol):
-    def getOffset(self) -> int: ...
+    """A Ghidra address with a numeric offset."""
+
+    @abstractmethod
+    def getOffset(self: Self) -> int: ...
 
 
 class GhidraFlatProgramApi(Protocol):
-    def toAddr(self, value: str) -> GhidraAddressApi: ...
+    """Address lookup within a Ghidra program."""
+
+    @abstractmethod
+    def toAddr(self: Self, value: str) -> GhidraAddressApi: ...
 
 
 class GhidraBasicBlockModelApi(Protocol):
+    """Lookup of the Ghidra basic block containing an address."""
+
+    @abstractmethod
     def getFirstCodeBlockContaining(
-        self,
+        self: Self,
         address: GhidraAddressApi,
         monitor: GhidraTaskMonitorApi,
         /,
@@ -44,21 +54,31 @@ class GhidraTaskMonitorApi(Protocol):
 
 
 class GhidraProgramApi(Protocol):
-    def getImageBase(self) -> GhidraAddressApi: ...
+    """The Ghidra program data and lifetime operations used by the analyzer."""
 
-    def getRelocationTable(self) -> Any: ...
+    @abstractmethod
+    def getImageBase(self: Self) -> GhidraAddressApi: ...
 
-    def getMemory(self) -> Any: ...
+    @abstractmethod
+    def getRelocationTable(self: Self) -> Any: ...
 
-    def getListing(self) -> Any: ...
+    @abstractmethod
+    def getMemory(self: Self) -> Any: ...
 
-    def getSymbolTable(self) -> Any: ...
+    @abstractmethod
+    def getListing(self: Self) -> Any: ...
 
-    def getRegister(self, name: str) -> Any: ...
+    @abstractmethod
+    def getSymbolTable(self: Self) -> Any: ...
 
-    def getProgramContext(self) -> Any: ...
+    @abstractmethod
+    def getRegister(self: Self, name: str) -> Any: ...
 
-    def release(self, consumer: Any) -> None: ...
+    @abstractmethod
+    def getProgramContext(self: Self) -> Any: ...
+
+    @abstractmethod
+    def release(self: Self, consumer: Any) -> None: ...
 
 
 class GhidraAnalysis:
@@ -81,8 +101,9 @@ class GhidraAnalysis:
 class GhidraApi(Protocol):
     """Open and own the resources needed for a Ghidra analysis."""
 
+    @abstractmethod
     def load_binary(
-        self,
+        self: Self,
         binary_path: str,
         language: str | None,
     ) -> AbstractContextManager[GhidraAnalysis]: ...
@@ -94,7 +115,7 @@ class PyGhidraApi:
 
     @contextmanager
     def load_binary(
-        self,
+        self: Self,
         binary_path: str,
         language: str | None,
     ) -> Generator[GhidraAnalysis]:
@@ -136,9 +157,29 @@ DEFAULT_GHIDRA_API = PyGhidraApi()
 
 @final
 class GhidraAnalyzer(BinaryAnalyzer):
+    """Analyze a binary's instructions, symbols, and control flow with Ghidra."""
+
     #: Synthetic block the analyzer appends past the end of the image to
     #: anchor names whose definitions live elsewhere.
-    EXTERNAL_BLOCK = "EXTERNAL"
+    EXTERNAL_BLOCK: ClassVar[str] = "EXTERNAL"
+
+    @classmethod
+    @contextmanager
+    def load_binary(
+        cls: type[Self],
+        binary_path: str,
+        language: str | None = None,
+        *,
+        api: GhidraApi = DEFAULT_GHIDRA_API,
+    ) -> Generator[Self]:
+        """Load and analyze a binary for the lifetime of a context manager."""
+        with api.load_binary(binary_path, language) as analysis:
+            yield cls(
+                analysis.program,
+                analysis.flat_program_api,
+                analysis.basic_block_model,
+                analysis.task_monitor,
+            )
 
     def __init__(
         self,
@@ -152,49 +193,25 @@ class GhidraAnalyzer(BinaryAnalyzer):
         self.basic_block_model = basic_block_model
         self.task_monitor = task_monitor
 
-    @classmethod
-    @contextmanager
-    def load_binary(
-        cls,
-        binary_path: str,
-        language: str | None = None,
-        *,
-        api: GhidraApi = DEFAULT_GHIDRA_API,
-    ) -> Generator[GhidraAnalyzer]:
-        """Load and analyze a binary for the lifetime of a context manager."""
-        with api.load_binary(binary_path, language) as analysis:
-            yield cls(
-                analysis.program,
-                analysis.flat_program_api,
-                analysis.basic_block_model,
-                analysis.task_monitor,
-            )
-
     @property
     @override
-    def load_base(self) -> int:
+    def load_base(self: Self) -> int:
         return self.program.getImageBase().getOffset()
 
     @override
-    def normalize_addr(self, addr: int) -> int:
+    def normalize_addr(self: Self, addr: int) -> int:
         if self.program.getRelocationTable().isRelocatable():
             addr -= self.load_base
         return addr
 
     @override
-    def denormalize_addr(self, addr: int) -> int:
+    def denormalize_addr(self: Self, addr: int) -> int:
         if self.program.getRelocationTable().isRelocatable():
             addr += self.load_base
         return addr
 
-    def _normalize_ghidra_addr(self, addr: GhidraAddressApi) -> int:
-        return self.normalize_addr(addr.getOffset())
-
-    def _to_ghidra_addr(self, addr: int) -> GhidraAddressApi:
-        return self.flat_program_api.toAddr(hex(self.denormalize_addr(addr)))
-
     @override
-    def mem_addr_to_file_offset(self, addr: int) -> int:
+    def mem_addr_to_file_offset(self: Self, addr: int) -> int:
         ghidra_addr = self._to_ghidra_addr(addr)
         try:
             return self.program.getMemory().getAddressSourceInfo(ghidra_addr).getFileOffset()
@@ -202,7 +219,7 @@ class GhidraAnalyzer(BinaryAnalyzer):
             raise ValueError(f"Memory address {hex(addr)} is not mapped to the file") from None
 
     @override
-    def get_basic_block(self, addr: int) -> BasicBlock:
+    def get_basic_block(self: Self, addr: int) -> BasicBlock:
         logger.info(f"getting basic block at {hex(addr)} with ghidra")
         ghidra_addr = self._to_ghidra_addr(addr)
 
@@ -222,7 +239,7 @@ class GhidraAnalyzer(BinaryAnalyzer):
         )
 
     @override
-    def get_instr_bytes_at(self, addr: int, num_instr=1):
+    def get_instr_bytes_at(self: Self, addr: int, num_instr: int = 1) -> bytes | None:
         ghidra_addr = self._to_ghidra_addr(addr)
         instr = self.program.getListing().getInstructionContaining(ghidra_addr)
         if instr is None:
@@ -237,7 +254,7 @@ class GhidraAnalyzer(BinaryAnalyzer):
         return b
 
     @override
-    def get_unused_funcs(self) -> list[FunctionInfo]:
+    def get_unused_funcs(self: Self) -> list[FunctionInfo]:
         logger.info("getting unused funcs with ghidra")
         fi = self.program.getListing().getFunctions(True)
         unused_funcs: list[FunctionInfo] = []
@@ -253,7 +270,7 @@ class GhidraAnalyzer(BinaryAnalyzer):
         return unused_funcs
 
     @override
-    def iter_symbols(self) -> Iterator[Symbol]:
+    def iter_symbols(self: Self) -> Iterator[Symbol]:
         logger.info("getting all symbols with ghidra")
         listing = self.program.getListing()
         memory = self.program.getMemory()
@@ -304,7 +321,11 @@ class GhidraAnalyzer(BinaryAnalyzer):
                 yield MappedSymbol(name=name, addr=address)
 
     @override
-    def get_function(self, name_or_addr: int | str) -> FunctionInfo | None:
+    def get_all_symbols(self: Self) -> dict[str, MappedSymbol]:
+        return super().get_all_symbols()
+
+    @override
+    def get_function(self: Self, name_or_addr: int | str) -> FunctionInfo | None:
         if isinstance(name_or_addr, int):
             func = self.program.getListing().getFunctionContaining(
                 self._to_ghidra_addr(name_or_addr)
@@ -325,7 +346,7 @@ class GhidraAnalyzer(BinaryAnalyzer):
             size=b.getNumAddresses(),
         )
 
-    def thumb_mode(self, addr: int) -> bool | None:
+    def thumb_mode(self: Self, addr: int) -> bool | None:
         """Return the Ghidra ARM mode, or None when it is unknown."""
         register = self.program.getRegister("TMode")
         if register is None:
@@ -343,10 +364,16 @@ class GhidraAnalyzer(BinaryAnalyzer):
         return is_thumb
 
     @override
-    def is_thumb(self, addr: int) -> bool:
+    def is_thumb(self: Self, addr: int) -> bool:
         mode = self.thumb_mode(addr)
         if mode is None:
             raise UnknownInstructionModeError(
                 f"Cannot determine ARM instruction mode at {hex(addr)}"
             )
         return mode
+
+    def _normalize_ghidra_addr(self: Self, addr: GhidraAddressApi) -> int:
+        return self.normalize_addr(addr.getOffset())
+
+    def _to_ghidra_addr(self: Self, addr: int) -> GhidraAddressApi:
+        return self.flat_program_api.toAddr(hex(self.denormalize_addr(addr)))

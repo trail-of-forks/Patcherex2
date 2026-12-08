@@ -16,7 +16,7 @@ from patcherex2.patch.raw import AddressType, ModifyRawBytesPatch
 from patcherex2.session import PatchSession
 from patcherex2.targets import (
     ArmBareMetalRuntimeConfig,
-    ArmRawImageConfig,
+    BareMetalRawImageConfig,
     BareMetalAddressSpace,
     ComponentOverrides,
     ComponentSelections,
@@ -28,7 +28,7 @@ __version__: str = metadata.version("patcherex2")
 __all__: list[str] = [
     "AddressType",
     "ArmBareMetalRuntimeConfig",
-    "ArmRawImageConfig",
+    "BareMetalRawImageConfig",
     "BareMetalAddressSpace",
     "ComponentOverrides",
     "ComponentSelections",

@@ -4,8 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from patcherex2 import PatchSession
-from patcherex2.components.compilers import CompilerPipeline
-from patcherex2.components.compilers.clang import ClangObjectCompiler
+from patcherex2.components.compiler import CompilerPipeline
+from patcherex2.components.compiler.clang import ClangObjectCompiler
 from patcherex2.targets import (
     ELF_AMD64_LINUX,
     ComponentFactory,
@@ -51,7 +51,7 @@ def test_component_factory_selects_default_builder():
 
 @pytest.mark.parametrize(
     "field",
-    ["image", "binary_analyzer", "allocation_manager", "placement", "load_model"],
+    ["image", "binary_analyzer", "allocation_manager", "load_model"],
 )
 @pytest.mark.parametrize("value", [0, False, "", {}])
 def test_overrides_reject_falsey_non_components(field, value):
@@ -59,20 +59,22 @@ def test_overrides_reject_falsey_non_components(field, value):
         ComponentOverrides(**{field: value})
 
 
-def test_raw_image_config_cannot_be_mistaken_for_a_placement_policy():
-    from patcherex2.targets import ArmRawImageConfig
+def test_raw_image_config_cannot_be_used_as_an_allocator_factory():
+    from patcherex2.targets import BareMetalRawImageConfig
 
     with pytest.raises(ValidationError):
-        ComponentOverrides.model_validate({"placement": ArmRawImageConfig(image_base=0)})
+        ComponentOverrides.model_validate(
+            {"allocation_manager": BareMetalRawImageConfig(image_base=0)}
+        )
 
 
 def test_selection_and_override_for_the_same_role_are_rejected():
-    from patcherex2.targets import ArmRawImageConfig
+    from patcherex2.targets import BareMetalRawImageConfig
 
     with pytest.raises(ValidationError, match="selection or an override"):
         TargetConfig(
             selections=ComponentSelections(image="raw"),
-            overrides=ComponentOverrides(image=ArmRawImageConfig(image_base=0).build),
+            overrides=ComponentOverrides(image=BareMetalRawImageConfig(image_base=0).build),
         )
 
 

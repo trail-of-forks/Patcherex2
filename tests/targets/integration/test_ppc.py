@@ -1,4 +1,5 @@
 import logging
+from typing import Self
 
 import pytest
 
@@ -22,18 +23,18 @@ logging.getLogger("patcherex2").setLevel("DEBUG")
 
 
 class Tests(IntegrationTestMixin):
+    """Verify patch behavior on PowerPC binaries."""
+
     runner = ("qemu-ppc", "-L", "/usr/powerpc-linux-gnu")
     target = ELF_PPC_LINUX
-    bin_location: str
-    binary_analyzer: str
 
     @pytest.fixture(autouse=True, scope="class", params=["angr", "ghidra"])
     @classmethod
-    def setup(cls, request):
+    def setup(cls: type[Self], request) -> None:
         cls.bin_location = str(TEST_BINARIES / "ppc")
         cls.binary_analyzer = request.param
 
-    def test_raw_file_patch(self):
+    def test_raw_file_patch(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [ModifyRawBytesPatch(0x6A4, b"No", addr_type=AddressType.FILE)],
@@ -41,7 +42,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_raw_mem_patch(self):
+    def test_raw_mem_patch(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [ModifyRawBytesPatch(0x100006A4, b"No")],
@@ -49,7 +50,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_modify_instruction_patch(self):
+    def test_modify_instruction_patch(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [
@@ -59,7 +60,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_insert_instruction_patch(self):
+    def test_insert_instruction_patch(self: Self) -> None:
         instrs = """
             li 0, 0x4
             li 3, 1
@@ -75,7 +76,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_insert_instruction_patch_2(self):
+    def test_insert_instruction_patch_2(self: Self) -> None:
         instrs = """
             li 3, 0x32
             li 0, 0x1
@@ -90,7 +91,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0x32,
         )
 
-    def test_remove_instruction_patch(self):
+    def test_remove_instruction_patch(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [
@@ -100,7 +101,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_modify_data_patch(self):
+    def test_modify_data_patch(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [ModifyDataPatch(0x100006A4, b"No")],
@@ -108,7 +109,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_insert_data_patch(self):
+    def test_insert_data_patch(self: Self) -> None:
         tlen = 5
         p1 = InsertDataPatch("added_data", b"A" * tlen)
         instrs = f"""
@@ -127,7 +128,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_remove_data_patch(self):
+    def test_remove_data_patch(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [RemoveDataPatch(0x100006A5, 1)],
@@ -135,7 +136,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_replace_function_patch(self):
+    def test_replace_function_patch(self: Self) -> None:
         code = """
         int add(int a, int b){ for(;; b--, a+=2) if(b <= 0) return a; }
         """
@@ -146,7 +147,7 @@ class Tests(IntegrationTestMixin):
         )
 
     @pytest.mark.xfail(reason="CLE relocation support is incomplete", strict=False)
-    def test_replace_function_patch_with_function_reference(self):
+    def test_replace_function_patch_with_function_reference(self: Self) -> None:
         code = """
         extern int add(int, int);
         extern int subtract(int, int);
@@ -159,7 +160,7 @@ class Tests(IntegrationTestMixin):
         )
 
     @pytest.mark.xfail(reason="CLE relocation support is incomplete", strict=False)
-    def test_replace_function_patch_with_function_reference_and_rodata(self):
+    def test_replace_function_patch_with_function_reference_and_rodata(self: Self) -> None:
         code = """
         extern int printf(const char *format, ...);
         int multiply(int a, int b){ printf("%sWorld %s %s %s %d\\n", "Hello ", "Hello ", "Hello ", "Hello ", a * b);printf("%sWorld\\n", "Hello "); return a * b; }
@@ -171,7 +172,7 @@ class Tests(IntegrationTestMixin):
         )
 
     @pytest.mark.xfail(reason="CLE relocation support is incomplete", strict=False)
-    def test_insert_function_patch(self):
+    def test_insert_function_patch(self: Self) -> None:
         insert_code = """
         int min(int a, int b) { return (a < b) ? a : b; }
         """

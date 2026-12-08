@@ -4,7 +4,7 @@ import abc
 import logging
 import re
 from collections.abc import Mapping
-from typing import Protocol, final
+from typing import Protocol, Self, final
 
 from patcherex2.components.symbol_resolver import SymbolResolver
 
@@ -21,7 +21,7 @@ class AssemblyBackend(Protocol):
     """Architecture-specific machine-code assembly."""
 
     @abc.abstractmethod
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         """Assemble resolved source into machine code at ``base``."""
         raise NotImplementedError()
 
@@ -34,7 +34,7 @@ class Assembler:
         self.symbol_resolver: SymbolResolver = symbol_resolver
         self.backend: AssemblyBackend = backend
 
-    def resolve_symbols(self, code: str, symbols: Mapping[str, int] | None = None) -> str:
+    def resolve_symbols(self: Self, code: str, symbols: Mapping[str, int] | None = None) -> str:
         """Replace angle-bracketed symbol references with hexadecimal addresses."""
         names = set(SYMBOL_PLACEHOLDER.findall(code))
         if not names:
@@ -49,7 +49,7 @@ class Assembler:
         return SYMBOL_PLACEHOLDER.sub(lambda match: hex(addresses[match[1]]), code)
 
     def assemble(
-        self,
+        self: Self,
         code: str,
         base: int = 0,
         symbols: Mapping[str, int] | None = None,

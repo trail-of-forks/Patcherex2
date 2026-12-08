@@ -1,6 +1,7 @@
 import os
 import subprocess
 from collections.abc import Sequence
+from typing import Self, override
 
 import pytest
 
@@ -10,8 +11,8 @@ from patcherex2.components.command_runner import (
     DEFAULT_COMMAND_RUNNER,
     CommandRunner,
 )
-from patcherex2.components.compilers.clang import ClangObjectCompiler
-from patcherex2.components.compilers.elf import (
+from patcherex2.components.compiler.clang import ClangObjectCompiler
+from patcherex2.components.compiler.elf import (
     UndefinedSymbolError,
     create_elf_compiler,
 )
@@ -33,6 +34,8 @@ EXTERN_DATA_CODE = "extern char g_auth_token[128]; char *f(void) { return g_auth
 
 
 class FakeAngrSymbol:
+    """Represent a loader symbol for compiler symbol-resolution tests."""
+
     def __init__(
         self,
         name: str,
@@ -48,27 +51,35 @@ class FakeAngrSymbol:
 
 
 class FakeAngrMainObject:
+    """Supply a loaded image and its symbols to analyzer tests."""
+
     def __init__(self, symbols: list[FakeAngrSymbol]) -> None:
         self.symbols = symbols
         self.plt: dict[str, int] = {}
         self.mapped_base = 0
         self.pic = False
 
-    def addr_to_offset(self, address: int) -> int:
+    def addr_to_offset(self: Self, address: int) -> int:
         return address
 
 
 class FakeAngrLoader:
+    """Expose the test binary as the loader's main object."""
+
     def __init__(self, main_object: FakeAngrMainObject) -> None:
         self.main_object = main_object
 
 
 class FakeAngrKnowledgeBase:
+    """Supply the discovered functions for symbol-resolution tests."""
+
     def __init__(self) -> None:
         self.functions: dict[int, object] = {}
 
 
 class FakeAngrProject:
+    """Provide the project state needed to exercise the angr analyzer."""
+
     def __init__(self, main_object: FakeAngrMainObject) -> None:
         self.loader = FakeAngrLoader(main_object)
         self.kb = FakeAngrKnowledgeBase()
@@ -78,14 +89,18 @@ class FakeAngrProject:
 
 
 class FakeAngrCfgModel:
-    def get_any_node(self, address: int, *, anyaddr: bool):
+    """Represent an empty control-flow graph for compiler symbol tests."""
+
+    def get_any_node(self: Self, address: int, *, anyaddr: bool) -> None:
         del address, anyaddr
 
-    def nodes(self):
+    def nodes(self: Self) -> tuple[()]:
         return ()
 
 
 class FakeAngrCfg:
+    """Supply control-flow analysis for compiler symbol tests."""
+
     def __init__(self) -> None:
         self.model = FakeAngrCfgModel()
 
@@ -189,14 +204,19 @@ def test_compile_caches_object_and_relinks_for_each_base():
         return {}
 
     class CountingAnalyzer(FakeBinaryAnalyzer):
-        def get_all_symbols(self):
+        """Count symbol lookups during repeated compilation."""
+
+        @override
+        def get_all_symbols(self: Self) -> dict[str, MappedSymbol]:
             return get_all_symbols()
 
     compile_calls = 0
     link_calls = 0
 
     class RecordingCommandRunner:
-        def run(self, args: Sequence[str]) -> subprocess.CompletedProcess[bytes]:
+        """Track compile and link invocations during cache tests."""
+
+        def run(self: Self, args: Sequence[str]) -> subprocess.CompletedProcess[bytes]:
             nonlocal compile_calls, link_calls
             if "-c" in args:
                 compile_calls += 1

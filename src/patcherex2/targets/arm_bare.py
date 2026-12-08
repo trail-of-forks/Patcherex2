@@ -1,13 +1,13 @@
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import BeforeValidator, Field
+from pydantic import BeforeValidator, NonNegativeInt
 
-from patcherex2.components.load_models import ArmBareMetalLoadModel
+from patcherex2.components.load_model import ArmBareMetalLoadModel
 from patcherex2.models import FrozenPatcherexModel
 from patcherex2.targets.target import ComponentFactory, RuntimeProfile
 
-NonNegativeAddress = Annotated[int, Field(ge=0)]
-InsertPoints = Annotated[tuple[NonNegativeAddress, ...], BeforeValidator(tuple)]
+type NonNegativeAddress = NonNegativeInt
+type InsertPoints = Annotated[tuple[NonNegativeAddress, ...], BeforeValidator(tuple)]
 
 
 class ArmBareMetalRuntimeConfig(FrozenPatcherexModel):
@@ -15,7 +15,7 @@ class ArmBareMetalRuntimeConfig(FrozenPatcherexModel):
 
     insert_points: InsertPoints = ()
 
-    def build(self) -> ArmBareMetalLoadModel:
+    def build(self: Self) -> ArmBareMetalLoadModel:
         """Construct the runtime policy from validated initialization points."""
         return ArmBareMetalLoadModel(self.insert_points)
 

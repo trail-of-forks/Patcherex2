@@ -1,17 +1,36 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, final, override
+from typing import Any, Self, final, override
 
 from patcherex2.components.assembler import Assembler
-from patcherex2.components.compilers import Compiler
-from patcherex2.components.disassemblers.disassembler import Disassembler, Instruction
+from patcherex2.components.compiler import Compiler
+from patcherex2.components.disassembler import Disassembler, Instruction
 from patcherex2.components.symbol_resolver import SymbolResolver
 
 
 @final
 class ArmCompiler(Compiler):
     """Add ARM/Thumb mode handling to another compiler."""
+
+    @staticmethod
+    def _replacement_mnemonic(
+        instruction: Instruction,
+        symbol_addresses: set[int],
+        is_thumb: bool,
+    ) -> str | None:
+        mnemonic = instruction.mnemonic
+        if mnemonic not in {"bl", "blx"} or not instruction.op_str.startswith("#"):
+            return None
+        target = int(instruction.op_str[1:], 0)
+        if target + 1 in symbol_addresses:
+            target_is_thumb = True
+        elif target in symbol_addresses:
+            target_is_thumb = False
+        else:
+            return None
+        desired_mnemonic = "bl" if target_is_thumb == is_thumb else "blx"
+        return None if mnemonic == desired_mnemonic else desired_mnemonic
 
     def __init__(
         self,
@@ -28,7 +47,7 @@ class ArmCompiler(Compiler):
 
     @override
     def compile(
-        self,
+        self: Self,
         code: str,
         base: int = 0,
         symbols: Mapping[str, int] | None = None,
@@ -58,7 +77,7 @@ class ArmCompiler(Compiler):
         )
 
     def _correct_mode_switches(
-        self,
+        self: Self,
         compiled: bytes,
         base: int,
         symbol_addresses: set[int],
@@ -96,22 +115,3 @@ class ArmCompiler(Compiler):
         if len(rewritten) % 2:
             rewritten.append(0)
         return bytes(rewritten)
-
-    @staticmethod
-    def _replacement_mnemonic(
-        instruction: Instruction,
-        symbol_addresses: set[int],
-        is_thumb: bool,
-    ) -> str | None:
-        mnemonic = instruction.mnemonic
-        if mnemonic not in {"bl", "blx"} or not instruction.op_str.startswith("#"):
-            return None
-        target = int(instruction.op_str[1:], 0)
-        if target + 1 in symbol_addresses:
-            target_is_thumb = True
-        elif target in symbol_addresses:
-            target_is_thumb = False
-        else:
-            return None
-        desired_mnemonic = "bl" if target_is_thumb == is_thumb else "blx"
-        return None if mnemonic == desired_mnemonic else desired_mnemonic

@@ -1,10 +1,15 @@
 from __future__ import annotations
 
-from patcherex2.components.disassemblers.disassembler import Disassembler, Instruction
+from typing import Self, final, override
+
+from patcherex2.components.disassembler import Disassembler, Instruction
 
 
+@final
 class Nyxstone(Disassembler):
-    def __init__(self, target_triple: str, cpu: str = "", features: str = ""):
+    """Disassemble machine code for a Nyxstone target."""
+
+    def __init__(self, target_triple: str, cpu: str = "", features: str = "") -> None:
         try:
             import nyxstone  # ty: ignore[import-not-found]  # Optional backend.
         except ModuleNotFoundError as error:
@@ -21,7 +26,8 @@ class Nyxstone(Disassembler):
         self.features = features
         self.ns = nyxstone.Nyxstone(target_triple, cpu, features)
 
-    def disassemble(self, input: bytes, base=0, **kwargs) -> list[Instruction]:
+    @override
+    def disassemble(self: Self, input: bytes, base: int = 0, **kwargs) -> list[Instruction]:
         ns_insns = self.ns.disassemble_to_instructions(list(input), base)
         result: list[Instruction] = []
         for insn in ns_insns:

@@ -1,9 +1,9 @@
 from collections.abc import Callable
-from typing import cast, override
+from typing import Self, cast, override
 
 import pytest
 
-from patcherex2.components.allocation_manager import MappedBlock, MemoryFlag
+from patcherex2.components.allocation_manager.block import MappedBlock, MemoryFlag
 from patcherex2.components.arch.aarch64 import AARCH64
 from patcherex2.components.arch.mips import MIPS
 from patcherex2.components.arch.mips64 import MIPS64
@@ -50,9 +50,11 @@ def make_utils(
 
 
 class CandidateReportingUtils(Utils):
+    """Expose known instruction addresses as candidate insertion points."""
+
     @override
     def _get_instrs_to_be_moved_from_block(
-        self,
+        self: Self,
         addr: int,
         basic_block: BasicBlock,
         ignore_unmovable: bool = False,
@@ -62,9 +64,11 @@ class CandidateReportingUtils(Utils):
 
 
 class FixedTrampolineUtils(Utils):
+    """Provide predictable trampolines for placement tests."""
+
     @override
     def get_instrs_to_be_moved(
-        self,
+        self: Self,
         addr: int,
         ignore_unmovable: bool = False,
         basic_block: BasicBlock | None = None,
@@ -74,7 +78,7 @@ class FixedTrampolineUtils(Utils):
 
     @override
     def _build_trampoline_bytes(
-        self,
+        self: Self,
         addr: int,
         mem_addr: int,
         instrs: str,
@@ -207,6 +211,8 @@ def make_function_patch_patcher(allocation_addr):
     image = FakeImageBackend()
 
     class FakeFunctionPatchContext:
+        """Supply target components for function patch placement tests."""
+
         def __init__(self) -> None:
             self.allocation_manager = allocation_manager
             self.archinfo = AARCH64
@@ -286,7 +292,7 @@ def test_trampoline_allocation_reassembles_until_final_bytes_fit():
 
     assert [request[0] for request in allocation_manager.requests] == [24, 26, 28]
     assert len(allocation_manager.freed) == 2
-    assert block.mem_addr == 0x3000
+    assert block.addr == 0x3000
     assert block.size == len(content) == 28
     for _, kwargs in allocation_manager.requests:
         assert kwargs["flag"] == MemoryFlag.RX

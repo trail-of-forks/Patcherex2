@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import logging
+from typing import Self
 
 import pytest
 
@@ -25,18 +26,18 @@ logging.getLogger("patcherex2").setLevel("DEBUG")
 
 
 class Tests(IntegrationTestMixin):
+    """Verify patch behavior on ARM binaries."""
+
     runner = ("qemu-arm", "-L", "/usr/arm-linux-gnueabihf")
     target = ELF_ARM_LINUX
-    bin_location: str
-    binary_analyzer: str
 
     @pytest.fixture(autouse=True, scope="class", params=["angr", "ghidra"])
     @classmethod
-    def setup(cls, request):
+    def setup(cls: type[Self], request) -> None:
         cls.bin_location = str(TEST_BINARIES / "armhf")
         cls.binary_analyzer = request.param
 
-    def test_raw_file_patch_nopie(self):
+    def test_raw_file_patch_nopie(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [ModifyRawBytesPatch(0x44C, b"No", addr_type=AddressType.FILE)],
@@ -44,7 +45,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_raw_file_patch_pie(self):
+    def test_raw_file_patch_pie(self: Self) -> None:
         self.run_one(
             "printf_pie",
             [ModifyRawBytesPatch(0x5DF, b"No", addr_type=AddressType.FILE)],
@@ -52,7 +53,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_raw_mem_patch_nopie(self):
+    def test_raw_mem_patch_nopie(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [ModifyRawBytesPatch(0x1044C, b"No")],
@@ -60,7 +61,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_raw_mem_patch_pie(self):
+    def test_raw_mem_patch_pie(self: Self) -> None:
         self.run_one(
             "printf_pie",
             [ModifyRawBytesPatch(0x5DF, b"No")],
@@ -68,7 +69,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_modify_instruction_patch_nopie(self):
+    def test_modify_instruction_patch_nopie(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [
@@ -80,7 +81,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_modify_instruction_patch_pie(self):
+    def test_modify_instruction_patch_pie(self: Self) -> None:
         self.run_one(
             "printf_pie",
             [
@@ -91,7 +92,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_insert_instruction_patch_nopie(self):
+    def test_insert_instruction_patch_nopie(self: Self) -> None:
         instrs = """
             mov r7, 0x4
             mov r0, 0x1
@@ -106,7 +107,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_insert_instruction_patch_pie(self):
+    def test_insert_instruction_patch_pie(self: Self) -> None:
         instrs = """
             mov r7, 0x4
             mov r0, 0x1
@@ -125,7 +126,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_insert_instruction_patch_2_nopie(self):
+    def test_insert_instruction_patch_2_nopie(self: Self) -> None:
         instrs = """
             mov r7, 0x1
             mov r0, 0x32
@@ -141,7 +142,7 @@ class Tests(IntegrationTestMixin):
         )
 
     @pytest.mark.xfail(reason="PIE data insertion is not supported", strict=False)
-    def test_insert_instruction_patch_2_pie(self):
+    def test_insert_instruction_patch_2_pie(self: Self) -> None:
         return_instrs = """
             mov r7, 0x1
             mov r0, 0x32
@@ -164,7 +165,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0x32,
         )
 
-    def test_remove_instruction_patch_nopie(self):
+    def test_remove_instruction_patch_nopie(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [
@@ -174,7 +175,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_remove_instruction_patch_pie(self):
+    def test_remove_instruction_patch_pie(self: Self) -> None:
         self.run_one(
             "printf_pie",
             [
@@ -184,7 +185,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_modify_data_patch_nopie(self):
+    def test_modify_data_patch_nopie(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [ModifyDataPatch(0x1044C, b"No")],
@@ -192,7 +193,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_modify_data_patch_pie(self):
+    def test_modify_data_patch_pie(self: Self) -> None:
         self.run_one(
             "printf_pie",
             [ModifyDataPatch(0x5DF, b"No")],
@@ -200,7 +201,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_insert_data_patch_nopie(self):
+    def test_insert_data_patch_nopie(self: Self) -> None:
         tlen = 5
         p1 = InsertDataPatch("added_data", b"A" * tlen)
         instrs = f"""
@@ -218,7 +219,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_insert_data_patch_pie(self):
+    def test_insert_data_patch_pie(self: Self) -> None:
         tlen = 5
         p1 = InsertDataPatch("added_data", b"A" * tlen)
         instrs = f"""
@@ -240,7 +241,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_remove_data_patch_nopie(self):
+    def test_remove_data_patch_nopie(self: Self) -> None:
         self.run_one(
             "printf_nopie",
             [RemoveDataPatch(0x1044D, 1)],
@@ -248,7 +249,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_remove_data_patch_pie(self):
+    def test_remove_data_patch_pie(self: Self) -> None:
         self.run_one(
             "printf_pie",
             [RemoveDataPatch(0x5E0, 1)],
@@ -256,7 +257,7 @@ class Tests(IntegrationTestMixin):
             expected_return_code=0,
         )
 
-    def test_replace_function_patch(self):
+    def test_replace_function_patch(self: Self) -> None:
         code = """
         int add(int a, int b){ for(;; b--, a+=2) if(b <= 0) return a; }
         """
@@ -266,7 +267,7 @@ class Tests(IntegrationTestMixin):
             expected_output=b"70707070",
         )
 
-    def test_replace_function_patch_with_function_reference(self):
+    def test_replace_function_patch_with_function_reference(self: Self) -> None:
         code = """
         extern int add(int, int);
         extern int subtract(int, int);
@@ -278,7 +279,7 @@ class Tests(IntegrationTestMixin):
             expected_output=b"-21-21",
         )
 
-    def test_replace_function_patch_with_function_reference_and_rodata(self):
+    def test_replace_function_patch_with_function_reference_and_rodata(self: Self) -> None:
         code = """
         extern int printf(const char *format, ...);
         int multiply(int a, int b){ printf("%sWorld %s %s %s %d\\n", "Hello ", "Hello ", "Hello ", "Hello ", a * b);printf("%sWorld\\n", "Hello "); return a * b; }
@@ -289,7 +290,7 @@ class Tests(IntegrationTestMixin):
             expected_output=b"Hello World Hello  Hello  Hello  21\nHello World\n2121",
         )
 
-    def test_insert_function_patch(self):
+    def test_insert_function_patch(self: Self) -> None:
         insert_code = """
         int min(int a, int b) { return (a < b) ? a : b; }
         """
@@ -306,7 +307,7 @@ class Tests(IntegrationTestMixin):
             expected_output=b"2121212121",
         )
 
-    def test_insert_instruction_patch_c(self):
+    def test_insert_instruction_patch_c(self: Self) -> None:
         # Original computation was (n + 2) * 2 where n = 4
         # New computation inserts a factorial step at the beginning
         # The new computation is (n! + 2) * 2 where n=4

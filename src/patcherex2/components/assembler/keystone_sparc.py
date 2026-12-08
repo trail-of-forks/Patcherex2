@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import final, override
+from typing import Self, final, override
 
 import keystone
 
@@ -14,11 +14,11 @@ class KeystoneSparcAssemblyBackend(KeystoneAssemblyBackend):
     """Correct Keystone's SPARC PC-relative branch preprocessing."""
 
     @override
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         code = self._rewrite_pc_relative_branches(code, base)
         return super().assemble(code, base, is_thumb=is_thumb)
 
-    def _rewrite_pc_relative_branches(self, code: str, base: int) -> str:
+    def _rewrite_pc_relative_branches(self: Self, code: str, base: int) -> str:
         # SPARC branches jump to PC + 4 * immediate, while Keystone interprets
         # their operand inconsistently. Convert absolute patch targets first.
         if self.arch != keystone.KS_ARCH_SPARC:

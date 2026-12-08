@@ -12,6 +12,8 @@ import importlib.abc
 import sys
 
 class MissingNyxstone(importlib.abc.MetaPathFinder):
+    "Simulate an environment without the optional Nyxstone backend."
+
     def find_spec(self, fullname, path=None, target=None):
         if fullname == "nyxstone" or fullname.startswith("nyxstone."):
             raise ModuleNotFoundError("No module named 'nyxstone'", name="nyxstone")
@@ -42,7 +44,7 @@ assert "nyxstone" not in sys.modules
     ("module", "backend"),
     [
         ("patcherex2.components.assembler.nyxstone", "NyxstoneAssemblyBackend"),
-        ("patcherex2.components.disassemblers.nyxstone", "Nyxstone"),
+        ("patcherex2.components.disassembler.nyxstone", "Nyxstone"),
     ],
 )
 def test_missing_nyxstone_backend_explains_installation(module: str, backend: str):
@@ -72,7 +74,7 @@ def test_asset_resolver_finds_cached_toolchain(tmp_path, monkeypatch):
 def test_riscv_nyxstone_round_trip():
     pytest.importorskip("nyxstone")
     from patcherex2.components.assembler.nyxstone import NyxstoneAssemblyBackend
-    from patcherex2.components.disassemblers.nyxstone import Nyxstone
+    from patcherex2.components.disassembler.nyxstone import Nyxstone
 
     encoded = NyxstoneAssemblyBackend("riscv32").assemble("addi a0, a0, 1")
     (instruction,) = Nyxstone("riscv32").disassemble(encoded)

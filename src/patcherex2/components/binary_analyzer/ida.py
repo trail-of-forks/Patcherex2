@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import logging
+from abc import abstractmethod
 from collections.abc import Generator, Iterable, Iterator
 from contextlib import contextmanager
-from typing import Protocol, final, override
+from typing import Protocol, Self, final, override
 
 from patcherex2.components.binary_analyzer import (
     BasicBlock,
@@ -20,151 +21,181 @@ logger = logging.getLogger(__name__)
 
 
 class IdaFunction(Protocol):
-    @property
-    def start_ea(self) -> int: ...
+    """An IDA function's bounds, flags, and instruction addresses."""
 
     @property
-    def end_ea(self) -> int: ...
+    @abstractmethod
+    def start_ea(self: Self) -> int: ...
 
     @property
-    def flags(self) -> int: ...
+    @abstractmethod
+    def end_ea(self: Self) -> int: ...
 
-    def code_items(self) -> Iterable[int]: ...
+    @property
+    @abstractmethod
+    def flags(self: Self) -> int: ...
+
+    @abstractmethod
+    def code_items(self: Self) -> Iterable[int]: ...
 
 
 class IdaBlock(Protocol):
-    @property
-    def start_ea(self) -> int: ...
+    """The address bounds of a basic block in IDA."""
 
     @property
-    def end_ea(self) -> int: ...
+    @abstractmethod
+    def start_ea(self: Self) -> int: ...
+
+    @property
+    @abstractmethod
+    def end_ea(self: Self) -> int: ...
 
 
 class IdaSegment(Protocol):
-    @property
-    def type(self) -> int: ...
+    """The type and permissions of an IDA segment."""
 
     @property
-    def perm(self) -> int: ...
+    @abstractmethod
+    def type(self: Self) -> int: ...
+
+    @property
+    @abstractmethod
+    def perm(self: Self) -> int: ...
 
 
 class IdaNameApi(Protocol):
-    def get_nlist_size(self) -> int: ...
+    """Symbol enumeration and name lookup in IDA."""
 
-    def get_nlist_name(self, idx: int, /) -> str | None: ...
+    @abstractmethod
+    def get_nlist_size(self: Self) -> int: ...
 
-    def get_nlist_ea(self, idx: int, /) -> int: ...
+    @abstractmethod
+    def get_nlist_name(self: Self, idx: int, /) -> str | None: ...
 
-    def get_name_ea(self, _from: int, name: str, /) -> int: ...
+    @abstractmethod
+    def get_nlist_ea(self: Self, idx: int, /) -> int: ...
+
+    @abstractmethod
+    def get_name_ea(self: Self, _from: int, name: str, /) -> int: ...
 
 
 class IdaNaltApi(Protocol):
-    def get_imagebase(self) -> int: ...
+    """The base address of the image loaded in IDA."""
+
+    @abstractmethod
+    def get_imagebase(self: Self) -> int: ...
 
 
 class IdaIdaApi(Protocol):
-    def inf_is_dll(self) -> bool: ...
+    """Access to the current IDA database's library classification."""
+
+    @abstractmethod
+    def inf_is_dll(self: Self) -> bool: ...
 
 
 class IdaLoaderApi(Protocol):
-    def get_file_type_name(self) -> str | None: ...
+    """File format and file offset lookup for an IDA image."""
 
-    def get_fileregion_offset(self, ea: int, /) -> int: ...
+    @abstractmethod
+    def get_file_type_name(self: Self) -> str | None: ...
+
+    @abstractmethod
+    def get_fileregion_offset(self: Self, ea: int, /) -> int: ...
 
 
 class IdaFuncsApi(Protocol):
+    """Function lookup and enumeration in IDA."""
+
     @property
-    def FUNC_THUNK(self) -> int: ...  # noqa: N802 - IDA publishes this name.
+    @abstractmethod
+    def FUNC_THUNK(self: Self) -> int: ...  # noqa: N802 - IDA publishes this name.
 
-    def get_func(self, ea: int, /) -> IdaFunction | None: ...
+    @abstractmethod
+    def get_func(self: Self, ea: int, /) -> IdaFunction | None: ...
 
-    def get_func_qty(self) -> int: ...
+    @abstractmethod
+    def get_func_qty(self: Self) -> int: ...
 
-    def getn_func(self, n: int, /) -> IdaFunction | None: ...
+    @abstractmethod
+    def getn_func(self: Self, n: int, /) -> IdaFunction | None: ...
 
 
 class IdaUtilsApi(Protocol):
+    """Lookup of cross-references to an IDA address."""
+
+    @abstractmethod
     def XrefsTo(  # noqa: N802 - IDA publishes this API name.
-        self, ea: int, flags: int, /
+        self: Self, ea: int, flags: int, /
     ) -> Iterable[object]: ...
 
 
 class IdaGdlApi(Protocol):
-    @property
-    def FC_PREDS(self) -> int: ...  # noqa: N802 - IDA publishes this name.
+    """Control-flow graph construction for an IDA function."""
 
+    @property
+    @abstractmethod
+    def FC_PREDS(self: Self) -> int: ...  # noqa: N802 - IDA publishes this name.
+
+    @abstractmethod
     def FlowChart(  # noqa: N802 - IDA publishes this API name.
-        self, *, f: IdaFunction, flags: int
+        self: Self, *, f: IdaFunction, flags: int
     ) -> Iterable[IdaBlock]: ...
 
 
 class IdaBytesApi(Protocol):
-    def get_item_size(self, ea: int, /) -> int: ...
+    """Byte and item-size queries for an IDA address."""
 
-    def get_bytes(self, ea: int, size: int, /) -> bytes: ...
+    @abstractmethod
+    def get_item_size(self: Self, ea: int, /) -> int: ...
+
+    @abstractmethod
+    def get_bytes(self: Self, ea: int, size: int, /) -> bytes: ...
 
 
 class IdaIdpApi(Protocol):
-    def str2reg(self, p: str, /) -> int: ...
+    """Lookup of processor register numbers by name in IDA."""
+
+    @abstractmethod
+    def str2reg(self: Self, p: str, /) -> int: ...
 
 
 class IdaSegregsApi(Protocol):
-    def get_sreg(self, ea: int, rg: int, /) -> int: ...
+    """Segment register values at an IDA address."""
+
+    @abstractmethod
+    def get_sreg(self: Self, ea: int, rg: int, /) -> int: ...
 
 
 class IdaSegmentApi(Protocol):
-    @property
-    def SEG_XTRN(self) -> int: ...  # noqa: N802 - IDA publishes this name.
+    """Lookup and classification of IDA segments."""
 
-    def getseg(self, ea: int, /) -> IdaSegment | None: ...
+    @property
+    @abstractmethod
+    def SEG_XTRN(self: Self) -> int: ...  # noqa: N802 - IDA publishes this name.
+
+    @abstractmethod
+    def getseg(self: Self, ea: int, /) -> IdaSegment | None: ...
 
 
 class IdaIdaapiApi(Protocol):
+    """IDA's sentinel for an invalid address."""
+
     @property
-    def BADADDR(self) -> int: ...  # noqa: N802 - IDA publishes this name.
+    @abstractmethod
+    def BADADDR(self: Self) -> int: ...  # noqa: N802 - IDA publishes this name.
 
 
 @final
 class IDAAnalyzer(BinaryAnalyzer):
-    _DEFAULT_LOAD_BASE = 0x0
-
-    def __init__(
-        self,
-        *,
-        ida_name: IdaNameApi,
-        ida_nalt: IdaNaltApi,
-        ida_ida: IdaIdaApi,
-        ida_loader: IdaLoaderApi,
-        ida_funcs: IdaFuncsApi,
-        idautils: IdaUtilsApi,
-        ida_gdl: IdaGdlApi,
-        ida_bytes: IdaBytesApi,
-        ida_idp: IdaIdpApi,
-        ida_segregs: IdaSegregsApi,
-        ida_segment: IdaSegmentApi,
-        ida_idaapi: IdaIdaapiApi,
-    ) -> None:
-        self.ida_name: IdaNameApi = ida_name
-        self.ida_nalt: IdaNaltApi = ida_nalt
-        self.ida_ida: IdaIdaApi = ida_ida
-        self.ida_loader: IdaLoaderApi = ida_loader
-        self.ida_funcs: IdaFuncsApi = ida_funcs
-        self.idautils: IdaUtilsApi = idautils
-        self.ida_gdl: IdaGdlApi = ida_gdl
-        self.ida_bytes: IdaBytesApi = ida_bytes
-        self.ida_idp: IdaIdpApi = ida_idp
-        self.ida_segregs: IdaSegregsApi = ida_segregs
-        self.ida_segment: IdaSegmentApi = ida_segment
-        self.ida_idaapi: IdaIdaapiApi = ida_idaapi
-        self._load_base: int | None = None
+    """Analyze a binary's instructions, symbols, and control flow with IDA."""
 
     @classmethod
     @contextmanager
     def load_binary(
-        cls,
+        cls: type[Self],
         binary_path: str,
         processor: str | None = None,
-    ) -> Generator[IDAAnalyzer]:
+    ) -> Generator[Self]:
         """Open a binary with IDAlib and close its database after analysis."""
         # IDAlib requires idapro to be imported before any IDAPython module.
         import idapro  # ty: ignore[import-not-found]  # Optional IDA runtime.
@@ -205,27 +236,57 @@ class IDAAnalyzer(BinaryAnalyzer):
         finally:
             idapro.close_database()
 
+    def __init__(
+        self,
+        *,
+        ida_name: IdaNameApi,
+        ida_nalt: IdaNaltApi,
+        ida_ida: IdaIdaApi,
+        ida_loader: IdaLoaderApi,
+        ida_funcs: IdaFuncsApi,
+        idautils: IdaUtilsApi,
+        ida_gdl: IdaGdlApi,
+        ida_bytes: IdaBytesApi,
+        ida_idp: IdaIdpApi,
+        ida_segregs: IdaSegregsApi,
+        ida_segment: IdaSegmentApi,
+        ida_idaapi: IdaIdaapiApi,
+    ) -> None:
+        self.ida_name: IdaNameApi = ida_name
+        self.ida_nalt: IdaNaltApi = ida_nalt
+        self.ida_ida: IdaIdaApi = ida_ida
+        self.ida_loader: IdaLoaderApi = ida_loader
+        self.ida_funcs: IdaFuncsApi = ida_funcs
+        self.idautils: IdaUtilsApi = idautils
+        self.ida_gdl: IdaGdlApi = ida_gdl
+        self.ida_bytes: IdaBytesApi = ida_bytes
+        self.ida_idp: IdaIdpApi = ida_idp
+        self.ida_segregs: IdaSegregsApi = ida_segregs
+        self.ida_segment: IdaSegmentApi = ida_segment
+        self.ida_idaapi: IdaIdaapiApi = ida_idaapi
+        self._load_base: int | None = None
+
     @property
     @override
-    def load_base(self) -> int:
+    def load_base(self: Self) -> int:
         if self._load_base is None:
             self._load_base = self.ida_nalt.get_imagebase()
         return self._load_base
 
     @override
-    def normalize_addr(self, addr: int) -> int:
+    def normalize_addr(self: Self, addr: int) -> int:
         if self.ida_ida.inf_is_dll():
             return addr - self.load_base
         return addr
 
     @override
-    def denormalize_addr(self, addr: int) -> int:
+    def denormalize_addr(self: Self, addr: int) -> int:
         if self.ida_ida.inf_is_dll():
             return addr + self.load_base
         return addr
 
     @override
-    def mem_addr_to_file_offset(self, addr: int) -> int:
+    def mem_addr_to_file_offset(self: Self, addr: int) -> int:
         file_type = self.ida_loader.get_file_type_name()
         if file_type is not None and "intel hex" in file_type.lower():
             return addr
@@ -236,7 +297,7 @@ class IDAAnalyzer(BinaryAnalyzer):
         return file_offset
 
     @override
-    def get_basic_block(self, addr: int) -> BasicBlock:
+    def get_basic_block(self: Self, addr: int) -> BasicBlock:
         addr = self.denormalize_addr(addr)
         func = self.ida_funcs.get_func(addr)
         if func is None:
@@ -259,7 +320,7 @@ class IDAAnalyzer(BinaryAnalyzer):
         raise ValueError(f"Cannot find a block containing address {addr:#x}")
 
     @override
-    def get_instr_bytes_at(self, addr: int, num_instr: int = 1):
+    def get_instr_bytes_at(self: Self, addr: int, num_instr: int = 1) -> bytes:
         addr = self.denormalize_addr(addr)
         total_bytes = b""
         current_addr = addr
@@ -270,7 +331,7 @@ class IDAAnalyzer(BinaryAnalyzer):
         return total_bytes
 
     @override
-    def get_unused_funcs(self) -> list[FunctionInfo]:
+    def get_unused_funcs(self: Self) -> list[FunctionInfo]:
         logger.info("Getting unused functions with IDA")
         unused_funcs: list[FunctionInfo] = []
         for index in range(self.ida_funcs.get_func_qty()):
@@ -289,7 +350,7 @@ class IDAAnalyzer(BinaryAnalyzer):
         return unused_funcs
 
     @override
-    def iter_symbols(self) -> Iterator[Symbol]:
+    def iter_symbols(self: Self) -> Iterator[Symbol]:
         logger.info("Getting all symbols with IDA")
         for symbol in range(self.ida_name.get_nlist_size()):
             name = self.ida_name.get_nlist_name(symbol)
@@ -320,7 +381,11 @@ class IDAAnalyzer(BinaryAnalyzer):
                 yield MappedSymbol(name=name, addr=address)
 
     @override
-    def get_function(self, name_or_addr: int | str) -> FunctionInfo | None:
+    def get_all_symbols(self: Self) -> dict[str, MappedSymbol]:
+        return super().get_all_symbols()
+
+    @override
+    def get_function(self: Self, name_or_addr: int | str) -> FunctionInfo | None:
         if isinstance(name_or_addr, str):
             addr = self.ida_name.get_name_ea(self.ida_idaapi.BADADDR, name_or_addr)
             if addr == self.ida_idaapi.BADADDR:
@@ -336,6 +401,6 @@ class IDAAnalyzer(BinaryAnalyzer):
         )
 
     @override
-    def is_thumb(self, addr: int) -> bool:
+    def is_thumb(self: Self, addr: int) -> bool:
         addr = self.denormalize_addr(addr)
         return self.ida_segregs.get_sreg(addr, self.ida_idp.str2reg("T")) == 1

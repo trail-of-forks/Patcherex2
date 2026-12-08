@@ -16,9 +16,13 @@
 
 :::patcherex2.components.assembler
 
+## Disassembly
+
+:::patcherex2.components.disassembler
+
 ## Compilation
 
-:::patcherex2.components.compilers
+:::patcherex2.components.compiler
 
 ## Allocation
 

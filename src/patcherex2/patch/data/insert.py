@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING, Self, final, override
 
-from patcherex2.components.allocation_manager import MemoryFlag
+from patcherex2.components.allocation_manager.block import MemoryFlag
 from patcherex2.patch import Patch
 
 if TYPE_CHECKING:
@@ -29,11 +29,11 @@ class InsertDataPatch(Patch):
         self.data = data
 
     @override
-    def apply(self, p: PatchSession) -> None:
+    def apply(self: Self, p: PatchSession) -> None:
         """Apply the data insertion to a patch session."""
         if self.addr is not None:
             p.image.update_binary_content(self.addr, self.data)
         elif self.name:
             block = p.allocation_manager.allocate(len(self.data), flag=MemoryFlag.RW)
-            p.symbols[self.name] = block.mem_addr
+            p.symbols[self.name] = block.addr
             p.image.update_binary_content(block.file_addr, self.data)

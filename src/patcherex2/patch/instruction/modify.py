@@ -5,7 +5,7 @@ Contains patches that modify the binary at the instruction level.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, final, override
+from typing import TYPE_CHECKING, Self, final, override
 
 from patcherex2.patch import Patch
 
@@ -33,7 +33,7 @@ class ModifyInstructionPatch(Patch):
         self.symbols: dict[str, int] = symbols if symbols else {}
 
     @override
-    def apply(self, p: PatchSession) -> None:
+    def apply(self: Self, p: PatchSession) -> None:
         """Apply the instruction modification to a patch session."""
         asm_bytes = p.assembler.assemble(
             self.instr,

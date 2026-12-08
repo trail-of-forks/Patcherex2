@@ -1,4 +1,4 @@
-from typing import final, override
+from typing import Self, final, override
 
 from patcherex2.components.assembler.keystone import KeystoneAssemblyBackend
 
@@ -8,7 +8,7 @@ class S390xAssemblyBackend(KeystoneAssemblyBackend):
     """Adjust absolute S390x jumps for Keystone's addressing behavior."""
 
     @override
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         rounded_base = base - (base % 0x1000000)
         lines = []
         for line in code.splitlines():

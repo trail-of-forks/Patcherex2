@@ -5,13 +5,13 @@ import os
 import tempfile
 from collections.abc import Sequence
 from subprocess import CalledProcessError
-from typing import Any, override
+from typing import Any, ClassVar, Self, override
 
 from patcherex2.components.command_runner import (
     DEFAULT_COMMAND_RUNNER,
     CommandRunner,
 )
-from patcherex2.components.compilers import ObjectCompiler
+from patcherex2.components.compiler import ObjectCompiler
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class CommandObjectCompiler(ObjectCompiler):
     """Produce relocatable objects with a conventional compiler command."""
 
-    _NON_PREEMPTIBLE_SOURCE_HEADER = "#pragma GCC visibility push(hidden)\n"
+    _NON_PREEMPTIBLE_SOURCE_HEADER: ClassVar[str] = "#pragma GCC visibility push(hidden)\n"
 
     def __init__(
         self,
@@ -41,7 +41,7 @@ class CommandObjectCompiler(ObjectCompiler):
 
     @override
     def compile_object(
-        self,
+        self: Self,
         code: str,
         extension: str = ".c",
         extra_compiler_flags: list[str] | None = None,
@@ -78,7 +78,7 @@ class CommandObjectCompiler(ObjectCompiler):
         self._object_cache[key] = object_bytes
         return object_bytes
 
-    def position_flags(self) -> tuple[str, ...]:
+    def position_flags(self: Self) -> tuple[str, ...]:
         """Return flags appropriate for the target's position model."""
         if self.position_independent:
             return ()

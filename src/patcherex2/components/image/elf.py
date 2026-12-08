@@ -4,47 +4,52 @@ import io
 import logging
 import os
 import struct
+from collections.abc import Iterable, Iterator
 from itertools import pairwise
-from typing import Annotated, override
+from typing import Self, final, override
 
 from elftools.construct.lib.container import Container
 from elftools.elf.constants import P_FLAGS, SH_FLAGS
 from elftools.elf.dynamic import DynamicSection
 from elftools.elf.elffile import ELFFile
-from pydantic import Field
+from pydantic import NonNegativeInt, PositiveInt
 
-from patcherex2.components.allocation_manager import (
+from patcherex2.components.allocation_manager import AllocationManager
+from patcherex2.components.allocation_manager.block import (
+    Block,
     FileBlock,
     MappedBlock,
     MemoryBlock,
     MemoryFlag,
 )
+from patcherex2.components.binary_analyzer import BinaryAnalyzer
 from patcherex2.components.image import ImageBackend
 from patcherex2.models import FrozenPatcherexModel
 
 logger = logging.getLogger(__name__)
 
 
+@final
 class DynamicRelocationTableInfo(FrozenPatcherexModel):
     """Dynamic-section metadata describing an ELF REL or RELA table."""
 
     is_rela: bool
-    address: Annotated[int, Field(ge=0)]
-    size: Annotated[int, Field(ge=0)]
-    entry_size: Annotated[int, Field(gt=0)]
-    relative_count: Annotated[int, Field(ge=0)] | None
+    address: NonNegativeInt
+    size: NonNegativeInt
+    entry_size: PositiveInt
+    relative_count: NonNegativeInt | None
     section: DynamicSection
 
     @property
-    def address_tag(self) -> str:
+    def address_tag(self: Self) -> str:
         return "DT_RELA" if self.is_rela else "DT_REL"
 
     @property
-    def size_tag(self) -> str:
+    def size_tag(self: Self) -> str:
         return "DT_RELASZ" if self.is_rela else "DT_RELSZ"
 
     @property
-    def relative_count_tag(self) -> str:
+    def relative_count_tag(self: Self) -> str:
         return "DT_RELACOUNT" if self.is_rela else "DT_RELCOUNT"
 
 
@@ -120,36 +125,6 @@ def pack_rel_entry(
 class ElfImageBackend(ImageBackend):
     """Backend for an Executable and Linkable Format image."""
 
-    def __init__(self, binary_path: str) -> None:
-        with open(binary_path, "rb") as f:
-            self.original_binary_content = f.read()
-        super().__init__(
-            binary_path,
-            file_size=len(self.original_binary_content),
-        )
-        self._file = io.BytesIO(self.original_binary_content)
-        self._elf = ELFFile(self._file)
-        self._segments = [segment.header for segment in self._elf.iter_segments()]
-        self._sections = [section.header for section in self._elf.iter_sections()]
-        self.updated_binary_content = self.original_binary_content
-        self._pending_dyn_relocs: list[tuple[int, int, int]] = []
-
-    @override
-    def page_alignment(self) -> int:
-        # max p_align so new blocks satisfy every existing segment
-        return max(1, max((segment["p_align"] for segment in self._segments), default=0x1000))
-
-    @override
-    def minimum_memory_address_for_new_segment(self, file_offset: int) -> int | None:
-        load_offsets = [
-            segment["p_vaddr"] - segment["p_offset"]
-            for segment in self._segments
-            if segment["p_type"] == "PT_LOAD"
-        ]
-        if not load_offsets:
-            return None
-        return file_offset + min(load_offsets)
-
     @staticmethod
     def _order_program_headers(segments: list[Container]) -> list[Container]:
         def sort_key(segment: Container) -> tuple[int, int]:
@@ -176,306 +151,10 @@ class ElfImageBackend(ImageBackend):
                 merged.append((start, end))
         return merged
 
-    @property
-    def little_endian(self) -> bool:
-        return self._elf.little_endian
-
-    @property
-    @override
-    def is_position_independent(self) -> bool:
-        return self._elf.header.e_type == "ET_DYN"
-
-    @override
-    def mem_addr_to_file_offset(self, addr: int, binary_analyzer) -> int:
-        for segment in self._segments:
-            if segment["p_type"] != "PT_LOAD":
-                continue
-            start = segment["p_vaddr"]
-            if start <= addr < start + segment["p_filesz"]:
-                return segment["p_offset"] + addr - start
-        raise ValueError(f"Memory address {hex(addr)} is not mapped to the file")
-
-    def _find_space_between_sections(self, allocation_manager) -> None:
-        load_segments = sorted(
-            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
-            key=lambda x: x["p_offset"],
-        )
-
-        alloc_sections = sorted(
-            (
-                section
-                for section in self._elf.iter_sections()
-                if section["sh_flags"] & SH_FLAGS.SHF_ALLOC and section["sh_size"] > 0
-            ),
-            key=lambda x: (x["sh_offset"], x["sh_size"]),
-        )
-
-        # Spaces in LOAD segments AND between sections
-        for segment in load_segments:
-            segment_file_end = segment["p_offset"] + segment["p_filesz"]
-            segment_mem_end = segment["p_vaddr"] + segment["p_memsz"]
-            for curr_sec, next_sec in pairwise(alloc_sections):
-                if segment.section_in_segment(curr_sec) and segment.section_in_segment(next_sec):
-                    gap_file_start = curr_sec["sh_offset"] + curr_sec["sh_size"]
-                    gap_file_size = next_sec["sh_offset"] - gap_file_start
-                    gap_mem_start = curr_sec["sh_addr"] + curr_sec["sh_size"]
-                    gap_mem_size = next_sec["sh_addr"] - gap_mem_start
-                    if (
-                        gap_mem_size > 0
-                        and gap_file_size > 0
-                        and segment_file_end > gap_file_start
-                        and segment_mem_end > gap_mem_start
-                    ):
-                        flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
-                        block = MappedBlock(
-                            file_addr=gap_file_start,
-                            addr=gap_mem_start,
-                            size=min(gap_file_size, gap_mem_size),
-                            is_free=True,
-                            flag=flag,
-                        )
-                        allocation_manager.add_block(block)
-            for sec in alloc_sections:
-                if segment.section_in_segment(sec):
-                    flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
-                    block = MappedBlock(
-                        file_addr=sec["sh_offset"],
-                        addr=sec["sh_addr"],
-                        size=sec["sh_size"],
-                        is_free=False,
-                        flag=flag,
-                    )
-                    allocation_manager.add_block(block)
-
-        # of course also before and after the first and last section in a LOAD segment
-        for segment in load_segments:
-            segment_file_end = segment["p_offset"] + segment["p_filesz"]
-            segment_mem_end = segment["p_vaddr"] + segment["p_memsz"]
-            first_sec = next(
-                (section for section in alloc_sections if segment.section_in_segment(section)),
-                None,
-            )
-            last_sec = next(
-                (
-                    section
-                    for section in reversed(alloc_sections)
-                    if segment.section_in_segment(section)
-                ),
-                None,
-            )
-            if first_sec:
-                gap_file_start = segment["p_offset"]
-                gap_file_size = first_sec["sh_offset"] - gap_file_start
-                gap_mem_start = segment["p_vaddr"]
-                gap_mem_size = first_sec["sh_addr"] - gap_mem_start
-                if gap_mem_size > 0 and gap_file_size > 0 and gap_file_start > 0:
-                    flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
-                    block = MappedBlock(
-                        file_addr=gap_file_start,
-                        addr=gap_mem_start,
-                        size=min(gap_file_size, gap_mem_size),
-                        is_free=True,
-                        flag=flag,
-                    )
-                    allocation_manager.add_block(block)
-            if last_sec:
-                gap_file_start = last_sec["sh_offset"] + last_sec["sh_size"]
-                gap_file_size = segment_file_end - gap_file_start
-                gap_mem_start = last_sec["sh_addr"] + last_sec["sh_size"]
-                gap_mem_size = segment_mem_end - gap_mem_start
-                if (
-                    gap_mem_size > 0
-                    and gap_file_size > 0
-                    and segment_file_end > gap_file_start
-                    and segment_mem_end > gap_mem_start
-                ):
-                    flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
-                    block = MappedBlock(
-                        file_addr=last_sec["sh_offset"] + last_sec["sh_size"],
-                        addr=gap_mem_start,
-                        size=min(gap_file_size, gap_mem_size),
-                        is_free=True,
-                        flag=flag,
-                    )
-                    allocation_manager.add_block(block)
-
-    def _find_space_between_segments(self, allocation_manager) -> None:
-        load_segments = sorted(
-            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
-            key=lambda x: x["p_offset"],
-        )
-
-        # Find Space Between Segments
-        # System mmap granularity for the "is this vaddr already mapped"
-        # check -- distinct from p_align (alignment hint). The dynamic
-        # loader mmaps each LOAD at system-page granularity regardless
-        # of p_align.
-        page = 0x1000
-        for curr, next in pairwise(load_segments):
-            if next["p_offset"] > (curr["p_offset"] + curr["p_filesz"]):
-                block = FileBlock(
-                    addr=curr["p_offset"] + curr["p_filesz"],
-                    size=next["p_offset"] - (curr["p_offset"] + curr["p_filesz"]),
-                )
-                allocation_manager.add_block(block)
-            gap_start = ((curr["p_vaddr"] + curr["p_memsz"]) + (page - 1)) & ~(page - 1)
-            gap_end = next["p_vaddr"] & ~(page - 1)
-            if gap_end > gap_start:
-                block = MemoryBlock(addr=gap_start, size=gap_end - gap_start)
-                allocation_manager.add_block(block)
-
-    def _add_end_of_file_block(self, allocation_manager) -> None:
-        load_segments = sorted(
-            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
-            key=lambda x: x["p_offset"],
-        )
-
-        if len(load_segments) == 0:
-            return
-
-        block = FileBlock(addr=self.file_size, size=-1)
-        allocation_manager.add_block(block)
-
-        addr = load_segments[-1]["p_vaddr"] + load_segments[-1]["p_memsz"]
-        # TODO: should we use the max_align of the segments?
-        max_align = self.page_alignment()
-        addr = (addr + (max_align - 1)) & ~(max_align - 1)  # round up to max_align
-        block = MemoryBlock(addr=addr, size=-1)
-        allocation_manager.add_block(block)
-
-    @override
-    def initialize_allocation_manager(self, allocation_manager) -> None:
-        self._init_memory_analysis(allocation_manager)
-
-    def _init_memory_analysis(self, allocation_manager) -> None:
-        self._find_space_between_sections(allocation_manager)
-        self._find_space_between_segments(allocation_manager)
-        self._add_end_of_file_block(allocation_manager)
-
-        logger.debug(
-            "_init_memory_analysis: " + "\n".join(map(str, allocation_manager.blocks.values()))
-        )
-
-        # # Is is possible to extend the existing segment?
-        # for curr, next in zip(load_segments, load_segments[1:]):
-        #     # mem
-        #     mem_curr_end = curr['p_vaddr'] + curr['p_memsz']
-        #     mem_curr_end_rounded = mem_curr_end + (curr['p_align'] - (mem_curr_end % curr['p_align'])) % curr['p_align']
-        #     mem_next_start = next['p_vaddr']
-        #     mem_max_extend_size = mem_curr_end_rounded - mem_curr_end
-        #     if (mem_next_start - mem_curr_end_rounded) // curr['p_align'] > 0:
-        #         mem_max_extend_size += (mem_next_start - mem_curr_end_rounded) // curr['p_align'] * curr['p_align']
-
-        #     # file
-        #     file_curr_end = curr['p_offset'] + curr['p_filesz']
-        #     file_next_start = next['p_offset']
-        #     max_extend_size = min(mem_max_extend_size, file_next_start - file_curr_end)
-
-        #     if curr['p_flags'] & P_FLAGS.PF_R and curr['p_flags'] & P_FLAGS.PF_X:
-        #         self.free_space['loaded'].append({
-        #             "file_start": file_curr_end,
-        #             "mem_start": mem_curr_end,
-        #             "size": max_extend_size,
-        #             "flag": MemoryFlag.RX,
-        #             "callback": self._extend_segment
-        #         })
-
-    def add_dynamic_relocations(self, entries) -> None:
-        self._pending_dyn_relocs.extend(entries)
-
-    def _scan_dynamic_rel_tags(self) -> DynamicRelocationTableInfo:
-        """Locate DT_REL[A]/DT_REL[A]SZ/DT_REL[A]ENT and report whether
-        the binary uses Rel or Rela format. Raises if .dynamic or the
-        relocation tag is missing."""
-        dyn_section = self._elf.get_section_by_name(".dynamic")
-        if not isinstance(dyn_section, DynamicSection):
-            # This reports missing ELF state, not an invalid caller-supplied type.
-            raise RuntimeError(  # noqa: TRY004
-                "binary has no .dynamic section; can't add dynamic relocations"
-            )
-        is_rela = False
-        address = None
-        size = 0
-        entry_size = 0
-        relative_count = None
-        for tag in dyn_section.iter_tags():
-            t = tag.entry.d_tag
-            v = tag.entry.d_val
-            if t == "DT_REL":
-                address = v
-            elif t == "DT_RELA":
-                address = v
-                is_rela = True
-            elif t in ("DT_RELSZ", "DT_RELASZ"):
-                size = v
-            elif t in ("DT_RELENT", "DT_RELAENT"):
-                entry_size = v
-            elif t in ("DT_RELCOUNT", "DT_RELACOUNT"):
-                relative_count = v
-        if address is None:
-            raise RuntimeError("binary has no DT_REL/DT_RELA tag; can't add dynamic relocations")
-        return DynamicRelocationTableInfo(
-            is_rela=is_rela,
-            address=address,
-            size=size,
-            entry_size=entry_size,
-            relative_count=relative_count,
-            section=dyn_section,
-        )
-
-    def _emit_dynamic_relocations(self, allocation_manager, binary_analyzer) -> None:
-        """Build a fresh REL/RELA table containing existing entries plus
-        our additions, place it in a newly allocated R block, and repoint
-        DT_REL[A] + DT_REL[A]SZ in .dynamic."""
-        if not self._pending_dyn_relocs:
-            return
-
-        is_64 = self._elf.elfclass == 64
-        is_le = self._elf.little_endian
-        is_mips64 = is_64 and self._elf.header.e_machine == "EM_MIPS"
-        info = self._scan_dynamic_rel_tags()
-        is_rela = info.is_rela
-        entry_size = (3 if is_rela else 2) * (8 if is_64 else 4)
-        if info.entry_size and info.entry_size != entry_size:
-            raise RuntimeError(f"DT_REL[A]ENT={info.entry_size} != computed {entry_size}")
-
-        existing_file_off = self.mem_addr_to_file_offset(info.address, binary_analyzer)
-        existing_bytes = self.get_binary_content(existing_file_off, info.size)
-
-        new_bytes = b"".join(
-            pack_rel_entry(off, r_info, is_64, is_le, is_rela, is_mips64, addend=addend)
-            for off, r_info, addend in self._pending_dyn_relocs
-        )
-        # Prepend new RELATIVE entries so they extend the DT_REL[A]COUNT prefix.
-        combined = new_bytes + existing_bytes
-        new_block = allocation_manager.allocate(len(combined), align=entry_size, flag=MemoryFlag.R)
-        self.update_binary_content(new_block.file_addr, combined)
-
-        # Patch DT_REL[A], DT_REL[A]SZ, and DT_REL[A]COUNT in-place.
-        end = "<" if is_le else ">"
-        word_fmt = "Q" if is_64 else "I"
-        new_entries_count = len(self._pending_dyn_relocs)
-        ent_bytes = (8 if is_64 else 4) * 2
-        dyn_file_off = info.section["sh_offset"]
-        for i, tag in enumerate(info.section.iter_tags()):
-            if tag.entry.d_tag == info.address_tag:
-                new_val = new_block.mem_addr
-            elif tag.entry.d_tag == info.size_tag:
-                new_val = len(combined)
-            elif tag.entry.d_tag == info.relative_count_tag and info.relative_count is not None:
-                new_val = info.relative_count + new_entries_count
-            else:
-                continue
-            val_off = dyn_file_off + i * ent_bytes + (8 if is_64 else 4)
-            self.update_binary_content(val_off, struct.pack(f"{end}{word_fmt}", new_val))
-
-        logger.debug(
-            f"Wrote {len(self._pending_dyn_relocs)} new dynamic relocations; "
-            f".rel{'a' if is_rela else ''}.dyn moved to {hex(new_block.mem_addr)} size {len(combined)}"
-        )
-
     @classmethod
-    def _merge_adjacent_load_segments(cls, segments: list[Container]) -> list[Container]:
+    def _merge_adjacent_load_segments(
+        cls: type[Self], segments: list[Container]
+    ) -> list[Container]:
         while True:
             merged = cls._merge_one_pass(segments)
             if merged == segments:
@@ -483,7 +162,7 @@ class ElfImageBackend(ImageBackend):
             segments = merged
 
     @classmethod
-    def _merge_one_pass(cls, segments: list[Container]) -> list[Container]:
+    def _merge_one_pass(cls: type[Self], segments: list[Container]) -> list[Container]:
         merged = []
         index = 0
         while index < len(segments):
@@ -525,8 +204,68 @@ class ElfImageBackend(ImageBackend):
             p_align=previous["p_align"],
         )
 
+    def __init__(self, binary_path: str) -> None:
+        with open(binary_path, "rb") as f:
+            self.original_binary_content = f.read()
+        super().__init__(
+            binary_path,
+            file_size=len(self.original_binary_content),
+        )
+        self._file = io.BytesIO(self.original_binary_content)
+        self._elf = ELFFile(self._file)
+        self._segments = [segment.header for segment in self._elf.iter_segments()]
+        self._sections = [section.header for section in self._elf.iter_sections()]
+        self.updated_binary_content = self.original_binary_content
+        self._pending_dyn_relocs: list[tuple[int, int, int]] = []
+
+    @property
+    def little_endian(self: Self) -> bool:
+        return self._elf.little_endian
+
+    @property
     @override
-    def finalize(self, allocation_manager, binary_analyzer) -> None:
+    def is_position_independent(self: Self) -> bool:
+        return self._elf.header.e_type == "ET_DYN"
+
+    @override
+    def page_alignment(self: Self) -> int:
+        # max p_align so new blocks satisfy every existing segment
+        return max(1, max((segment["p_align"] for segment in self._segments), default=0x1000))
+
+    @override
+    def minimum_memory_address_for_new_segment(self: Self, file_offset: int) -> int | None:
+        load_offsets = [
+            segment["p_vaddr"] - segment["p_offset"]
+            for segment in self._segments
+            if segment["p_type"] == "PT_LOAD"
+        ]
+        if not load_offsets:
+            return None
+        return file_offset + min(load_offsets)
+
+    @override
+    def mem_addr_to_file_offset(self: Self, addr: int, binary_analyzer: BinaryAnalyzer) -> int:
+        for segment in self._segments:
+            if segment["p_type"] != "PT_LOAD":
+                continue
+            start = segment["p_vaddr"]
+            if start <= addr < start + segment["p_filesz"]:
+                return segment["p_offset"] + addr - start
+        raise ValueError(f"Memory address {hex(addr)} is not mapped to the file")
+
+    @override
+    def initial_allocation_blocks(self: Self) -> Iterable[Block]:
+        yield from self._find_space_between_sections()
+        yield from self._find_space_between_segments()
+        yield from self._open_end_blocks()
+
+    def add_dynamic_relocations(self: Self, entries: Iterable[tuple[int, int, int]]) -> None:
+        self._pending_dyn_relocs.extend(entries)
+
+    @override
+    def finalize(
+        self: Self, allocation_manager: AllocationManager, binary_analyzer: BinaryAnalyzer
+    ) -> None:
         self._emit_dynamic_relocations(allocation_manager, binary_analyzer)
         allocation_manager.finalize()
 
@@ -545,8 +284,8 @@ class ElfImageBackend(ImageBackend):
                     p_type="PT_LOAD",
                     p_offset=block.file_addr,
                     p_filesz=block.size,
-                    p_vaddr=block.mem_addr,
-                    p_paddr=block.mem_addr,
+                    p_vaddr=block.addr,
+                    p_paddr=block.addr,
                     p_memsz=block.size,
                     p_flags=block.flag,
                     p_align=max_align,  # TODO: what could be a good value for this?
@@ -662,12 +401,12 @@ class ElfImageBackend(ImageBackend):
             self.update_binary_content(0, new_ehdr)
 
     @override
-    def save_binary(self, filename: str | None = None) -> None:
+    def save_binary(self: Self, filename: str | None = None) -> None:
         # bytearray for in-place edits (was O(N²) bytes-rebuild per update)
         content = bytearray(self.updated_binary_content.ljust(self.file_size, b"\x00"))
         for update in self.file_updates:
-            offset = update["offset"]
-            data = update["content"]
+            offset = update.offset
+            data = update.content
             end = offset + len(data)
             if end > len(content):
                 content.extend(b"\x00" * (end - len(content)))
@@ -680,9 +419,250 @@ class ElfImageBackend(ImageBackend):
         os.chmod(filename, 0o755)
 
     @override
-    def get_binary_content(self, offset: int, size: int) -> bytes:
+    def get_binary_content(self: Self, offset: int, size: int) -> bytes:
         read_size = self._read_size(offset, size)
         original_content = self.original_binary_content[offset : offset + read_size].ljust(
             read_size, b"\x00"
         )
         return self._overlay_file_updates(offset, original_content)
+
+    def _find_space_between_sections(self: Self) -> Iterator[Block]:
+        load_segments = sorted(
+            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
+            key=lambda x: x["p_offset"],
+        )
+
+        alloc_sections = sorted(
+            (
+                section
+                for section in self._elf.iter_sections()
+                if section["sh_flags"] & SH_FLAGS.SHF_ALLOC and section["sh_size"] > 0
+            ),
+            key=lambda x: (x["sh_offset"], x["sh_size"]),
+        )
+
+        # Spaces in LOAD segments AND between sections
+        for segment in load_segments:
+            segment_file_end = segment["p_offset"] + segment["p_filesz"]
+            segment_mem_end = segment["p_vaddr"] + segment["p_memsz"]
+            for curr_sec, next_sec in pairwise(alloc_sections):
+                if segment.section_in_segment(curr_sec) and segment.section_in_segment(next_sec):
+                    gap_file_start = curr_sec["sh_offset"] + curr_sec["sh_size"]
+                    gap_file_size = next_sec["sh_offset"] - gap_file_start
+                    gap_mem_start = curr_sec["sh_addr"] + curr_sec["sh_size"]
+                    gap_mem_size = next_sec["sh_addr"] - gap_mem_start
+                    if (
+                        gap_mem_size > 0
+                        and gap_file_size > 0
+                        and segment_file_end > gap_file_start
+                        and segment_mem_end > gap_mem_start
+                    ):
+                        flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
+                        block = MappedBlock(
+                            file_addr=gap_file_start,
+                            addr=gap_mem_start,
+                            size=min(gap_file_size, gap_mem_size),
+                            is_free=True,
+                            flag=flag,
+                        )
+                        yield block
+            for sec in alloc_sections:
+                if segment.section_in_segment(sec):
+                    flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
+                    block = MappedBlock(
+                        file_addr=sec["sh_offset"],
+                        addr=sec["sh_addr"],
+                        size=sec["sh_size"],
+                        is_free=False,
+                        flag=flag,
+                    )
+                    yield block
+
+        # of course also before and after the first and last section in a LOAD segment
+        for segment in load_segments:
+            segment_file_end = segment["p_offset"] + segment["p_filesz"]
+            segment_mem_end = segment["p_vaddr"] + segment["p_memsz"]
+            first_sec = next(
+                (section for section in alloc_sections if segment.section_in_segment(section)),
+                None,
+            )
+            last_sec = next(
+                (
+                    section
+                    for section in reversed(alloc_sections)
+                    if segment.section_in_segment(section)
+                ),
+                None,
+            )
+            if first_sec:
+                gap_file_start = segment["p_offset"]
+                gap_file_size = first_sec["sh_offset"] - gap_file_start
+                gap_mem_start = segment["p_vaddr"]
+                gap_mem_size = first_sec["sh_addr"] - gap_mem_start
+                if gap_mem_size > 0 and gap_file_size > 0 and gap_file_start > 0:
+                    flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
+                    block = MappedBlock(
+                        file_addr=gap_file_start,
+                        addr=gap_mem_start,
+                        size=min(gap_file_size, gap_mem_size),
+                        is_free=True,
+                        flag=flag,
+                    )
+                    yield block
+            if last_sec:
+                gap_file_start = last_sec["sh_offset"] + last_sec["sh_size"]
+                gap_file_size = segment_file_end - gap_file_start
+                gap_mem_start = last_sec["sh_addr"] + last_sec["sh_size"]
+                gap_mem_size = segment_mem_end - gap_mem_start
+                if (
+                    gap_mem_size > 0
+                    and gap_file_size > 0
+                    and segment_file_end > gap_file_start
+                    and segment_mem_end > gap_mem_start
+                ):
+                    flag = memory_flags_from_elf_segment_flags(segment["p_flags"])
+                    block = MappedBlock(
+                        file_addr=last_sec["sh_offset"] + last_sec["sh_size"],
+                        addr=gap_mem_start,
+                        size=min(gap_file_size, gap_mem_size),
+                        is_free=True,
+                        flag=flag,
+                    )
+                    yield block
+
+    def _find_space_between_segments(self: Self) -> Iterator[Block]:
+        load_segments = sorted(
+            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
+            key=lambda x: x["p_offset"],
+        )
+
+        # Find Space Between Segments
+        # System mmap granularity for the "is this vaddr already mapped"
+        # check -- distinct from p_align (alignment hint). The dynamic
+        # loader mmaps each LOAD at system-page granularity regardless
+        # of p_align.
+        page = 0x1000
+        for curr, next in pairwise(load_segments):
+            if next["p_offset"] > (curr["p_offset"] + curr["p_filesz"]):
+                block = FileBlock(
+                    addr=curr["p_offset"] + curr["p_filesz"],
+                    size=next["p_offset"] - (curr["p_offset"] + curr["p_filesz"]),
+                )
+                yield block
+            gap_start = ((curr["p_vaddr"] + curr["p_memsz"]) + (page - 1)) & ~(page - 1)
+            gap_end = next["p_vaddr"] & ~(page - 1)
+            if gap_end > gap_start:
+                block = MemoryBlock(addr=gap_start, size=gap_end - gap_start)
+                yield block
+
+    def _open_end_blocks(self: Self) -> Iterator[Block]:
+        load_segments = sorted(
+            (segment for segment in self._elf.iter_segments() if segment["p_type"] == "PT_LOAD"),
+            key=lambda x: x["p_offset"],
+        )
+
+        if len(load_segments) == 0:
+            return
+
+        block = FileBlock(addr=self.file_size, size=None)
+        yield block
+
+        addr = load_segments[-1]["p_vaddr"] + load_segments[-1]["p_memsz"]
+        # TODO: should we use the max_align of the segments?
+        max_align = self.page_alignment()
+        addr = (addr + (max_align - 1)) & ~(max_align - 1)  # round up to max_align
+        block = MemoryBlock(addr=addr, size=None)
+        yield block
+
+    def _scan_dynamic_rel_tags(self: Self) -> DynamicRelocationTableInfo:
+        """Locate DT_REL[A]/DT_REL[A]SZ/DT_REL[A]ENT and report whether
+        the binary uses Rel or Rela format. Raises if .dynamic or the
+        relocation tag is missing."""
+        dyn_section = self._elf.get_section_by_name(".dynamic")
+        if not isinstance(dyn_section, DynamicSection):
+            # This reports missing ELF state, not an invalid caller-supplied type.
+            raise RuntimeError(  # noqa: TRY004
+                "binary has no .dynamic section; can't add dynamic relocations"
+            )
+        is_rela = False
+        address = None
+        size = 0
+        entry_size = 0
+        relative_count = None
+        for tag in dyn_section.iter_tags():
+            t = tag.entry.d_tag
+            v = tag.entry.d_val
+            if t == "DT_REL":
+                address = v
+            elif t == "DT_RELA":
+                address = v
+                is_rela = True
+            elif t in ("DT_RELSZ", "DT_RELASZ"):
+                size = v
+            elif t in ("DT_RELENT", "DT_RELAENT"):
+                entry_size = v
+            elif t in ("DT_RELCOUNT", "DT_RELACOUNT"):
+                relative_count = v
+        if address is None:
+            raise RuntimeError("binary has no DT_REL/DT_RELA tag; can't add dynamic relocations")
+        return DynamicRelocationTableInfo(
+            is_rela=is_rela,
+            address=address,
+            size=size,
+            entry_size=entry_size,
+            relative_count=relative_count,
+            section=dyn_section,
+        )
+
+    def _emit_dynamic_relocations(
+        self: Self, allocation_manager: AllocationManager, binary_analyzer: BinaryAnalyzer
+    ) -> None:
+        """Build a fresh REL/RELA table containing existing entries plus
+        our additions, place it in a newly allocated R block, and repoint
+        DT_REL[A] + DT_REL[A]SZ in .dynamic."""
+        if not self._pending_dyn_relocs:
+            return
+
+        is_64 = self._elf.elfclass == 64
+        is_le = self._elf.little_endian
+        is_mips64 = is_64 and self._elf.header.e_machine == "EM_MIPS"
+        info = self._scan_dynamic_rel_tags()
+        is_rela = info.is_rela
+        entry_size = (3 if is_rela else 2) * (8 if is_64 else 4)
+        if info.entry_size and info.entry_size != entry_size:
+            raise RuntimeError(f"DT_REL[A]ENT={info.entry_size} != computed {entry_size}")
+
+        existing_file_off = self.mem_addr_to_file_offset(info.address, binary_analyzer)
+        existing_bytes = self.get_binary_content(existing_file_off, info.size)
+
+        new_bytes = b"".join(
+            pack_rel_entry(off, r_info, is_64, is_le, is_rela, is_mips64, addend=addend)
+            for off, r_info, addend in self._pending_dyn_relocs
+        )
+        # Prepend new RELATIVE entries so they extend the DT_REL[A]COUNT prefix.
+        combined = new_bytes + existing_bytes
+        new_block = allocation_manager.allocate(len(combined), align=entry_size, flag=MemoryFlag.R)
+        self.update_binary_content(new_block.file_addr, combined)
+
+        # Patch DT_REL[A], DT_REL[A]SZ, and DT_REL[A]COUNT in-place.
+        end = "<" if is_le else ">"
+        word_fmt = "Q" if is_64 else "I"
+        new_entries_count = len(self._pending_dyn_relocs)
+        ent_bytes = (8 if is_64 else 4) * 2
+        dyn_file_off = info.section["sh_offset"]
+        for i, tag in enumerate(info.section.iter_tags()):
+            if tag.entry.d_tag == info.address_tag:
+                new_val = new_block.addr
+            elif tag.entry.d_tag == info.size_tag:
+                new_val = len(combined)
+            elif tag.entry.d_tag == info.relative_count_tag and info.relative_count is not None:
+                new_val = info.relative_count + new_entries_count
+            else:
+                continue
+            val_off = dyn_file_off + i * ent_bytes + (8 if is_64 else 4)
+            self.update_binary_content(val_off, struct.pack(f"{end}{word_fmt}", new_val))
+
+        logger.debug(
+            f"Wrote {len(self._pending_dyn_relocs)} new dynamic relocations; "
+            f".rel{'a' if is_rela else ''}.dyn moved to {hex(new_block.addr)} size {len(combined)}"
+        )

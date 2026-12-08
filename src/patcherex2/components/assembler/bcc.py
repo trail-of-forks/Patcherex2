@@ -3,7 +3,7 @@ import os
 import tempfile
 from pathlib import Path
 from subprocess import CalledProcessError
-from typing import final, override
+from typing import Self, final, override
 
 from patcherex2.components.assembler import AssemblyBackend
 from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER, AssetResolver
@@ -25,7 +25,7 @@ class BccAssemblyBackend(AssemblyBackend):
         self.command_runner = command_runner
 
     @override
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         if is_thumb:
             raise ValueError("BCC SPARC assembly does not support Thumb mode")
         with tempfile.TemporaryDirectory() as td:

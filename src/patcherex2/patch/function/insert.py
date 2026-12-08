@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import logging
 from functools import partial
-from typing import TYPE_CHECKING, Any, final, override
+from typing import TYPE_CHECKING, Any, Self, final, override
 
-from patcherex2.components.allocation_manager import MemoryFlag
+from patcherex2.components.allocation_manager.block import MemoryFlag
 from patcherex2.patch import Patch
 
 if TYPE_CHECKING:
@@ -20,6 +20,21 @@ logger = logging.getLogger(__name__)
 @final
 class InsertFunctionPatch(Patch):
     """Insert a named function or call a new function from an existing address."""
+
+    @staticmethod
+    def _expand_context_macros(
+        p: PatchSession,
+        instrs: str | None,
+    ) -> str:
+        if not instrs:
+            return ""
+        return instrs.replace(
+            "SAVE_CONTEXT",
+            f"\n{p.archinfo.save_context_asm}\n",
+        ).replace(
+            "RESTORE_CONTEXT",
+            f"\n{p.archinfo.restore_context_asm}\n",
+        )
 
     def __init__(
         self,
@@ -62,7 +77,7 @@ class InsertFunctionPatch(Patch):
         self.save_context = kwargs.get("save_context", False)
 
     @override
-    def apply(self, p: PatchSession) -> None:
+    def apply(self: Self, p: PatchSession) -> None:
         """Apply the function insertion to a patch session."""
         if self.addr is not None:
             self._apply_at_address(p, self.addr)
@@ -70,7 +85,7 @@ class InsertFunctionPatch(Patch):
         if self.name:
             self._apply_named(p, self.name)
 
-    def _apply_at_address(self, p: PatchSession, addr: int) -> None:
+    def _apply_at_address(self: Self, p: PatchSession, addr: int) -> None:
         prefunc = self._expand_context_macros(p, self.prefunc)
         postfunc = self._expand_context_macros(p, self.postfunc)
         function_name = f"__patcherex_{hex(addr)}"
@@ -100,22 +115,7 @@ class InsertFunctionPatch(Patch):
             symbols=self.symbols,
         )
 
-    @staticmethod
-    def _expand_context_macros(
-        p: PatchSession,
-        instrs: str | None,
-    ) -> str:
-        if not instrs:
-            return ""
-        return instrs.replace(
-            "SAVE_CONTEXT",
-            f"\n{p.archinfo.save_context_asm}\n",
-        ).replace(
-            "RESTORE_CONTEXT",
-            f"\n{p.archinfo.restore_context_asm}\n",
-        )
-
-    def _apply_named(self, p: PatchSession, name: str) -> None:
+    def _apply_named(self: Self, p: PatchSession, name: str) -> None:
         compile_at = partial(
             p.compiler.compile,
             self.code,
@@ -132,7 +132,7 @@ class InsertFunctionPatch(Patch):
                 align=p.archinfo.alignment,
                 flag=MemoryFlag.RX,
             )
-            mem_addr = block.mem_addr
+            mem_addr = block.addr
             file_addr = block.file_addr
         else:
             mem_addr = self.detour_pos

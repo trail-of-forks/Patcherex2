@@ -7,6 +7,8 @@ Ranges use Python's half-open convention: `range(start, end)` includes `start` a
 excludes `end`. Multiple discontiguous ranges are supported. They must not overlap.
 
 ```python
+from functools import partial
+
 from patcherex2 import (
     ArmBareMetalRuntimeConfig,
     BareMetalAddressSpace,
@@ -15,21 +17,23 @@ from patcherex2 import (
     TargetConfig,
 )
 from patcherex2.targets import ARM_ELF_BARE
-from patcherex2.components.placement_strategies import ElfExplicitPlacement, RawExplicitPlacement
+from patcherex2.components.allocation_manager.baremetal.elf import BareMetalElfAllocationManager
+from patcherex2.components.allocation_manager.baremetal.raw import BareMetalRawAllocationManager
 
 with PatchSession.load_binary(
     "firmware.elf",
     target=ARM_ELF_BARE,
     config=TargetConfig(
         overrides=ComponentOverrides(
-            placement=ElfExplicitPlacement(
-                BareMetalAddressSpace(
+            allocation_manager=partial(
+                BareMetalElfAllocationManager,
+                address_space=BareMetalAddressSpace(
                     unused_flash=(
                         range(0x0005F12C, 0x00060000),
                         range(0x00070000, 0x00400000),
                     ),
                     unused_ram=(range(0x2000C240, 0x20010000),),
-                )
+                ),
             ),
             load_model=ArmBareMetalRuntimeConfig(insert_points=[0x80]).build(),
         )
@@ -49,7 +53,7 @@ Raw images additionally require `image_base`, which maps a flash address to a fi
 offset, and accept an optional `fill_byte` used when the patched image grows:
 
 ```python
-from patcherex2 import ArmRawImageConfig
+from patcherex2 import BareMetalRawImageConfig
 from patcherex2.targets import ARM_RAW_BARE
 
 with PatchSession.load_binary(
@@ -57,14 +61,17 @@ with PatchSession.load_binary(
     target=ARM_RAW_BARE,
     config=TargetConfig(
         overrides=ComponentOverrides(
-            image=ArmRawImageConfig(
+            image=BareMetalRawImageConfig(
                 image_base=0x08000000,
                 fill_byte=0xFF,
+            ).build,
+            allocation_manager=partial(
+                BareMetalRawAllocationManager,
+                address_space=BareMetalAddressSpace(
+                    unused_flash=(range(0x08040000, 0x08080000),),
+                    unused_ram=(range(0x20010000, 0x20020000),),
+                ),
             ),
-            placement=BareMetalAddressSpace(
-                unused_flash=(range(0x08040000, 0x08080000),),
-                unused_ram=(range(0x20010000, 0x20020000),),
-            )),
             load_model=ArmBareMetalRuntimeConfig(insert_points=[0x08000100]).build(),
         )
     ),
@@ -77,8 +84,8 @@ insert point is required if a patch allocates initialized RAM, because startup c
 must copy those bytes from flash to their runtime address.
 
 The target combines independent layers: `ARM_BARE` supplies architecture tooling,
-`BareMetalElfImageBackend` or `ArmRawImageBackend` owns the file representation,
-`ElfExplicitPlacement` or `RawExplicitPlacement` owns address selection, and
+`BareMetalElfImageBackend` or `BareMetalRawImageBackend` owns the file representation,
+`BareMetalElfAllocationManager` or `BareMetalRawAllocationManager` owns address selection, and
 `ArmBareMetalLoadModel` owns ARM runtime initialization.
 
 `ARM_MIMXRT1052_ELF` uses the same backend and explicit placement/runtime configuration

@@ -1,3 +1,5 @@
+from typing import Never, Self
+
 import pytest
 from archinfo import ArchARM, Endness
 
@@ -9,34 +11,44 @@ from tests.support.paths import TEST_BINARIES
 
 
 class FakeSymbol:
+    """An ARM mapping symbol at a known test address."""
+
     def __init__(self, name: str, address: int) -> None:
         self.name = name
         self.rebased_addr = address
 
 
 class FakeNode:
+    """A control-flow node with a known address and Thumb mode."""
+
     def __init__(self, address: int, thumb: bool) -> None:
         self.instruction_addrs = {address}
         self.thumb = thumb
 
 
 class FakeAngrMainObject:
+    """Supply a loaded image and its symbols to analyzer tests."""
+
     def __init__(self, symbols: list[FakeSymbol]) -> None:
         self.mapped_base = 0
         self.pic = False
         self.symbols = symbols
         self.plt: dict[str, int] = {}
 
-    def addr_to_offset(self, address: int) -> int:
+    def addr_to_offset(self: Self, address: int) -> int:
         return address
 
 
 class FakeAngrLoader:
+    """Expose the test binary as the loader's main object."""
+
     def __init__(self, main_object: FakeAngrMainObject) -> None:
         self.main_object = main_object
 
 
 class FakeAngrProject:
+    """Provide the project state needed to exercise the angr analyzer."""
+
     def __init__(self, main_object: FakeAngrMainObject) -> None:
         self.arch = ArchARM(Endness.LE)
         self.loader = FakeAngrLoader(main_object)
@@ -46,13 +58,15 @@ class FakeAngrProject:
 
 
 class FakeCfgModel:
+    """Look up test control-flow nodes by instruction address."""
+
     def __init__(self, nodes: list[FakeNode]) -> None:
         self._nodes = nodes
 
-    def nodes(self) -> list[FakeNode]:
+    def nodes(self: Self) -> list[FakeNode]:
         return self._nodes
 
-    def get_any_node(self, address: int, *, anyaddr: bool) -> FakeNode | None:
+    def get_any_node(self: Self, address: int, *, anyaddr: bool) -> FakeNode | None:
         del anyaddr
         return next(
             (node for node in self._nodes if address in node.instruction_addrs),
@@ -61,6 +75,8 @@ class FakeCfgModel:
 
 
 class FakeCfg:
+    """Supply a control-flow graph for analyzer tests."""
+
     def __init__(self, nodes: list[FakeNode]) -> None:
         self.model = FakeCfgModel(nodes)
 
@@ -82,11 +98,13 @@ def test_load_binary_uses_injected_angr_api():
     calls = []
 
     class FakeAngrApi:
-        def create_project(self, binary_path, options):
+        """Track project and graph construction through the injected angr API."""
+
+        def create_project(self: Self, binary_path, options) -> FakeAngrProject:
             calls.append(("project", binary_path, options))
             return project
 
-        def create_cfg(self, selected_project, options):
+        def create_cfg(self: Self, selected_project, options) -> FakeCfg:
             assert selected_project is project
             calls.append(("cfg", options))
             return cfg
@@ -109,20 +127,22 @@ def test_cfg_options_are_resolved_before_analysis_without_mutating_input(use_res
     calls = []
     supplied = dict(options)
 
-    def resolve(selected_project):
-        assert selected_project is project
+    def resolve(api):
+        assert api is project
         assert calls == ["project"]
         calls.append("resolve")
-        start = selected_project.loader.main_object.mapped_base + 0x100
+        start = api.loader.main_object.mapped_base + 0x100
         supplied.update(regions=[(start, start + 0x20)], function_starts=[start])
         return supplied
 
     class FakeAngrApi:
-        def create_project(self, binary_path, options):
+        """Check when resolved options reach control-flow analysis."""
+
+        def create_project(self: Self, binary_path, options) -> FakeAngrProject:
             calls.append("project")
             return project
 
-        def create_cfg(self, selected_project, cfg_options):
+        def create_cfg(self: Self, selected_project, cfg_options) -> FakeCfg:
             assert selected_project is project
             assert calls == (["project", "resolve"] if use_resolver else ["project"])
             calls.append("cfg")
@@ -148,16 +168,18 @@ def test_cfg_resolver_failure_prevents_analysis():
     failure = ValueError("Cannot resolve function scope")
     calls = []
 
-    def resolve(project):
+    def resolve(api):
         calls.append("resolve")
         raise failure
 
     class FakeAngrApi:
-        def create_project(self, binary_path, options):
+        """Detect analysis that starts after option resolution fails."""
+
+        def create_project(self: Self, binary_path, options) -> FakeAngrProject:
             calls.append("project")
             return FakeAngrProject(FakeAngrMainObject([]))
 
-        def create_cfg(self, project, options):
+        def create_cfg(self: Self, project, options) -> Never:
             pytest.fail("CFG construction must not run after scope resolution fails")
 
     with (
@@ -173,10 +195,8 @@ def test_cfg_resolver_failure_prevents_analysis():
 def test_cfg_resolver_recovers_real_symbol_function():
     scope = []
 
-    def resolve(project):
-        symbol = next(
-            symbol for symbol in project.loader.main_object.symbols if symbol.name == "main"
-        )
+    def resolve(api):
+        symbol = next(symbol for symbol in api.loader.main_object.symbols if symbol.name == "main")
         start = symbol.rebased_addr
         assert symbol.size > 0
         scope.append((start, start + symbol.size))

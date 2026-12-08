@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from typing import final
 
 from patcherex2.components.command_runner import DEFAULT_COMMAND_RUNNER, CommandRunner
-from patcherex2.components.compilers.command import CommandObjectCompiler
+from patcherex2.components.compiler.command import CommandObjectCompiler
 
 
 @final

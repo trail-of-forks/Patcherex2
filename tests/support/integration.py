@@ -6,6 +6,7 @@ import tempfile
 from collections.abc import Iterable
 from errno import ENOEXEC
 from pathlib import Path
+from typing import ClassVar, Self
 
 import pytest
 
@@ -17,13 +18,20 @@ from patcherex2.targets import TargetDefinition
 class IntegrationTestMixin:
     """Run patch cases against a target binary and verify observable behavior."""
 
-    bin_location: str
-    binary_analyzer: str
-    runner: tuple[str, ...] = ()
-    target: TargetDefinition
+    bin_location: ClassVar[str]
+    binary_analyzer: ClassVar[str]
+    runner: ClassVar[tuple[str, ...]] = ()
+    target: ClassVar[TargetDefinition]
+
+    @staticmethod
+    def _preserve_failed_binary(source: Path) -> Path:
+        failure_dir = Path(tempfile.mkdtemp(prefix="patcherex2-failure-"))
+        destination = failure_dir / source.name
+        shutil.copyfile(source, destination)
+        return destination
 
     def run_one(
-        self,
+        self: Self,
         filename: str,
         patches: Iterable[Patch],
         inputvalue: bytes | None = None,
@@ -77,10 +85,3 @@ class IntegrationTestMixin:
                     f"{result.returncode} != {expected_return_code}, "
                     f"binary dumped: {self._preserve_failed_binary(output_path)}"
                 )
-
-    @staticmethod
-    def _preserve_failed_binary(source: Path) -> Path:
-        failure_dir = Path(tempfile.mkdtemp(prefix="patcherex2-failure-"))
-        destination = failure_dir / source.name
-        shutil.copyfile(source, destination)
-        return destination

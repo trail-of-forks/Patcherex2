@@ -1,5 +1,6 @@
 import sys
 from types import ModuleType
+from typing import Self
 
 import pytest
 
@@ -24,12 +25,12 @@ class FakeIdapro(ModuleType):
         self.close_calls = 0
 
     def open_database(
-        self, binary_path: str, run_auto_analysis: bool, arguments: str | None
+        self: Self, binary_path: str, run_auto_analysis: bool, arguments: str | None
     ) -> int:
         self.open_calls.append((binary_path, run_auto_analysis, arguments))
         return self.open_status
 
-    def close_database(self) -> None:
+    def close_database(self: Self) -> None:
         self.close_calls += 1
 
 

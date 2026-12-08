@@ -4,7 +4,7 @@ import re
 import tempfile
 from pathlib import Path
 from subprocess import CalledProcessError
-from typing import final, override
+from typing import Self, final, override
 
 from patcherex2.components.assembler import AssemblyBackend
 from patcherex2.components.assets import DEFAULT_ASSET_RESOLVER, AssetResolver
@@ -26,7 +26,7 @@ class PpcVleAssemblyBackend(AssemblyBackend):
         self.command_runner = command_runner
 
     @override
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         if is_thumb:
             raise ValueError("PowerPC VLE assembly does not support Thumb mode")
         code = re.subn(r"\br(\d+)\b", r"\1", code)[0]
@@ -71,7 +71,7 @@ class PpcVleAssemblyBackend(AssemblyBackend):
                 logger.debug(f"Assembled bytes: {bytes(binary).hex()}")
                 return bytes(binary)
 
-    def _rewrite_branches(self, code: str, base: int) -> str:
+    def _rewrite_branches(self: Self, code: str, base: int) -> str:
         branch_instructions = {}
         instruction_count = 0
         for line in code.splitlines():

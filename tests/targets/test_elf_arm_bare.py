@@ -1,3 +1,4 @@
+from functools import partial
 from typing import cast
 
 import pytest
@@ -6,20 +7,20 @@ from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
 from pydantic import ValidationError
 
-from patcherex2.components.allocation_manager import (
-    AllocationManager,
+from patcherex2.components.allocation_manager.baremetal import (
+    BareMetalAddressSpace,
+    FlashBlock,
+    RamBlock,
+)
+from patcherex2.components.allocation_manager.baremetal.elf import (
+    BareMetalElfAllocationManager,
+)
+from patcherex2.components.allocation_manager.block import (
     FileBlock,
     MemoryFlag,
 )
 from patcherex2.components.image.bare_elf import BareMetalElfImageBackend
-from patcherex2.components.load_models import ArmBareMetalLoadModel
-from patcherex2.components.placement_strategies import (
-    BareMetalAddressSpace,
-    ElfBareMetalAllocationExtender,
-    ElfExplicitPlacement,
-    FlashBlock,
-    RamBlock,
-)
+from patcherex2.components.load_model import ArmBareMetalLoadModel
 from patcherex2.session import PatchSession
 from patcherex2.targets import (
     ARM_ELF_BARE,
@@ -29,8 +30,8 @@ from patcherex2.targets import (
 )
 from tests.support.fakes import (
     FakeBinaryAnalyzer,
-    FakeImageBackend,
     FakeLoadModelContext,
+    make_bare_elf_image,
 )
 from tests.support.paths import TEST_BINARIES
 
@@ -59,21 +60,15 @@ def analyze_memory(
     unused_ram: list[range],
 ):
     image = BareMetalElfImageBackend(str(TEST_BINARIES / "armhf/printf_nopie"))
-    manager = AllocationManager(
-        binary_analyzer=FakeBinaryAnalyzer(),
-        image=image,
-        extender=ElfBareMetalAllocationExtender(),
-    )
     image._segments = segments
     image.file_size = 0
-    ElfExplicitPlacement(
-        BareMetalAddressSpace(
+    manager = BareMetalElfAllocationManager(
+        binary_analyzer=FakeBinaryAnalyzer(),
+        image=image,
+        address_space=BareMetalAddressSpace(
             unused_flash=tuple(unused_flash),
             unused_ram=tuple(unused_ram),
-        )
-    ).initialize(
-        image=image,
-        allocation_manager=manager,
+        ),
     )
     return image, manager
 
@@ -173,32 +168,30 @@ def test_runtime_overlap_is_validated_with_vaddr_and_memsz():
 
 
 def test_allocator_uses_later_flash_range_when_first_is_too_small():
-    image = FakeImageBackend(alignment=0x100)
-    manager = AllocationManager(
+    image = make_bare_elf_image(file_offset=0x10000, alignment=0x100)
+    manager = BareMetalElfAllocationManager(
         binary_analyzer=FakeBinaryAnalyzer(),
         image=image,
-        extender=ElfBareMetalAllocationExtender(),
+        address_space=BareMetalAddressSpace(unused_flash=(), unused_ram=()),
     )
-    manager.add_block(FileBlock(addr=0x10000, size=-1))
     manager.add_block(FlashBlock(addr=0x100, size=0x10))
     manager.add_block(FlashBlock(addr=0x300, size=0x200))
 
     block = manager.allocate(0x20, flag=MemoryFlag.RX)
 
-    assert block.mem_addr == 0x300
-    assert block.load_mem_addr == 0x300
+    assert block.addr == 0x300
+    assert block.load_addr == 0x300
     assert block.file_addr == 0x10000
-    assert block.mem_addr + block.size <= 0x500
+    assert block.addr + block.size <= 0x500
 
 
 def test_allocator_searches_within_a_finite_range_for_valid_address():
-    image = FakeImageBackend(alignment=0x100)
-    manager = AllocationManager(
+    image = make_bare_elf_image(file_offset=0x10000, alignment=0x100)
+    manager = BareMetalElfAllocationManager(
         binary_analyzer=FakeBinaryAnalyzer(),
         image=image,
-        extender=ElfBareMetalAllocationExtender(),
+        address_space=BareMetalAddressSpace(unused_flash=(), unused_ram=()),
     )
-    manager.add_block(FileBlock(addr=0x10000, size=-1))
     manager.add_block(FlashBlock(addr=0x300, size=0x200))
 
     block = manager.allocate(
@@ -208,19 +201,18 @@ def test_allocator_searches_within_a_finite_range_for_valid_address():
         address_validator=lambda address: address == 0x380,
     )
 
-    assert block.mem_addr == 0x380
-    assert block.load_mem_addr == 0x380
+    assert block.addr == 0x380
+    assert block.load_addr == 0x380
 
 
 def test_allocator_fails_when_no_finite_flash_range_can_fit_request():
-    image = FakeImageBackend(alignment=0x100)
-    manager = AllocationManager(
+    image = make_bare_elf_image(file_offset=0x10000, alignment=0x100)
+    manager = BareMetalElfAllocationManager(
         binary_analyzer=FakeBinaryAnalyzer(),
         image=image,
-        extender=ElfBareMetalAllocationExtender(),
+        address_space=BareMetalAddressSpace(unused_flash=(), unused_ram=()),
     )
-    file_block = FileBlock(addr=0x10000, size=-1)
-    manager.add_block(file_block)
+    (file_block,) = manager.blocks[FileBlock]
     manager.add_block(FlashBlock(addr=0x100, size=0x10))
     manager.add_block(FlashBlock(addr=0x300, size=0x1F))
 
@@ -235,17 +227,14 @@ def test_finalize_emits_elf_load_segment_for_authorized_flash(tmp_path):
     input_path = str(TEST_BINARIES / "armhf/printf_nopie")
     analyzer = FakeBinaryAnalyzer()
     elf = BareMetalElfImageBackend(input_path)
-    manager = AllocationManager(
+    manager = BareMetalElfAllocationManager(
         binary_analyzer=analyzer,
         image=elf,
-        extender=ElfBareMetalAllocationExtender(),
-    )
-    ElfExplicitPlacement(
-        BareMetalAddressSpace(
+        address_space=BareMetalAddressSpace(
             unused_flash=(range(0x30000000, 0x30020000),),
             unused_ram=(),
-        )
-    ).initialize(image=elf, allocation_manager=manager)
+        ),
+    )
     block = manager.allocate(4, flag=MemoryFlag.RX, align=4)
     elf.update_binary_content(block.file_addr, b"TEST")
 
@@ -258,10 +247,10 @@ def test_finalize_emits_elf_load_segment_for_authorized_flash(tmp_path):
         matching = [
             item
             for item in patched.iter_segments()
-            if item["p_type"] == "PT_LOAD" and item["p_paddr"] == block.load_mem_addr
+            if item["p_type"] == "PT_LOAD" and item["p_paddr"] == block.load_addr
         ]
         assert len(matching) == 1
-        assert matching[0]["p_vaddr"] == block.mem_addr
+        assert matching[0]["p_vaddr"] == block.addr
         assert matching[0]["p_filesz"] == 4
         file_handle.seek(matching[0]["p_offset"])
         assert file_handle.read(4) == b"TEST"
@@ -287,17 +276,14 @@ def test_finalize_emits_section_flags_matching_memory_permissions(
     input_path = str(TEST_BINARIES / "armhf/printf_nopie")
     analyzer = FakeBinaryAnalyzer()
     elf = BareMetalElfImageBackend(input_path)
-    manager = AllocationManager(
+    manager = BareMetalElfAllocationManager(
         binary_analyzer=analyzer,
         image=elf,
-        extender=ElfBareMetalAllocationExtender(),
-    )
-    ElfExplicitPlacement(
-        BareMetalAddressSpace(
+        address_space=BareMetalAddressSpace(
             unused_flash=(range(0x30000000, 0x30020000),),
             unused_ram=unused_ram,
-        )
-    ).initialize(image=elf, allocation_manager=manager)
+        ),
+    )
     block = manager.allocate(4, flag=memory_flag, align=4)
     elf.update_binary_content(block.file_addr, b"TEST")
 
@@ -311,7 +297,7 @@ def test_finalize_emits_section_flags_matching_memory_permissions(
             section
             for section in patched.iter_sections()
             if section["sh_offset"] == block.file_addr
-            and section["sh_addr"] == block.mem_addr
+            and section["sh_addr"] == block.addr
             and section["sh_size"] == block.size
         ]
 
@@ -324,17 +310,14 @@ def test_finalize_removes_pt_phdr_when_program_headers_are_relocated(tmp_path):
     analyzer = FakeBinaryAnalyzer()
     elf = BareMetalElfImageBackend(input_path)
     original_program_header_offset = elf._elf.header["e_phoff"]
-    manager = AllocationManager(
+    manager = BareMetalElfAllocationManager(
         binary_analyzer=analyzer,
         image=elf,
-        extender=ElfBareMetalAllocationExtender(),
-    )
-    ElfExplicitPlacement(
-        BareMetalAddressSpace(
+        address_space=BareMetalAddressSpace(
             unused_flash=(range(0x30000000, 0x30020000),),
             unused_ram=(),
-        )
-    ).initialize(image=elf, allocation_manager=manager)
+        ),
+    )
     block = manager.allocate(4, flag=MemoryFlag.RX, align=4)
     elf.update_binary_content(block.file_addr, b"TEST")
 
@@ -352,17 +335,14 @@ def test_finalize_emits_program_headers_in_elf_order(tmp_path):
     input_path = str(TEST_BINARIES / "armhf/printf_nopie")
     analyzer = FakeBinaryAnalyzer()
     elf = BareMetalElfImageBackend(input_path)
-    manager = AllocationManager(
+    manager = BareMetalElfAllocationManager(
         binary_analyzer=analyzer,
         image=elf,
-        extender=ElfBareMetalAllocationExtender(),
-    )
-    ElfExplicitPlacement(
-        BareMetalAddressSpace(
+        address_space=BareMetalAddressSpace(
             unused_flash=(range(0x30000000, 0x30020000),),
             unused_ram=(),
-        )
-    ).initialize(image=elf, allocation_manager=manager)
+        ),
+    )
     block = manager.allocate(4, flag=MemoryFlag.RX, align=4)
     elf.update_binary_content(block.file_addr, b"TEST")
 
@@ -441,17 +421,14 @@ def test_segment_merge_preserves_a_zero_filled_tail():
 
 def test_elf_writable_allocation_requires_an_insert_point():
     elf = BareMetalElfImageBackend(str(TEST_BINARIES / "armhf/printf_nopie"))
-    manager = AllocationManager(
+    manager = BareMetalElfAllocationManager(
         binary_analyzer=FakeBinaryAnalyzer(),
         image=elf,
-        extender=ElfBareMetalAllocationExtender(),
-    )
-    ElfExplicitPlacement(
-        BareMetalAddressSpace(
+        address_space=BareMetalAddressSpace(
             unused_flash=(range(0x30000000, 0x30020000),),
             unused_ram=(range(0x40000000, 0x40020000),),
-        )
-    ).initialize(image=elf, allocation_manager=manager)
+        ),
+    )
     manager.allocate(4, flag=MemoryFlag.RW, align=4)
 
     with pytest.raises(RuntimeError, match="needs at least one insert point"):
@@ -464,11 +441,12 @@ def test_elf_arm_target_composes_architecture_image_load_and_placement_layers():
         target=ARM_ELF_BARE,
         config=TargetConfig(
             overrides=ComponentOverrides(
-                placement=ElfExplicitPlacement(
-                    BareMetalAddressSpace(
+                allocation_manager=partial(
+                    BareMetalElfAllocationManager,
+                    address_space=BareMetalAddressSpace(
                         unused_flash=(range(0x30000000, 0x30020000),),
                         unused_ram=(),
-                    )
+                    ),
                 ),
                 load_model=ArmBareMetalRuntimeConfig().build(),
             )
@@ -476,13 +454,12 @@ def test_elf_arm_target_composes_architecture_image_load_and_placement_layers():
     ) as patcher:
         assert patcher.target is ARM_ELF_BARE
         assert isinstance(patcher.image, BareMetalElfImageBackend)
-        assert isinstance(patcher.placement_strategy, ElfExplicitPlacement)
+        assert isinstance(patcher.allocation_manager, BareMetalElfAllocationManager)
         assert isinstance(patcher.load_model, ArmBareMetalLoadModel)
 
 
 def test_elf_arm_target_requires_explicit_placement():
-    placement_factory = ARM_ELF_BARE.image.placement
-    assert placement_factory is not None
+    allocator_factory = ARM_ELF_BARE.image.allocator
 
-    with pytest.raises(ValueError, match="require an ElfExplicitPlacement override"):
-        placement_factory.select(None)()
+    with pytest.raises(ValueError, match="configured BareMetalElfAllocationManager"):
+        allocator_factory.select(None)(FakeBinaryAnalyzer(), make_bare_elf_image(0, 1))

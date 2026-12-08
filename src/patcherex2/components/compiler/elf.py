@@ -7,7 +7,7 @@ import re
 import tempfile
 from collections.abc import Mapping
 from subprocess import CalledProcessError
-from typing import TYPE_CHECKING, Any, final, override
+from typing import TYPE_CHECKING, Any, Self, final, override
 
 import cle
 from elftools.elf.elffile import ELFFile
@@ -25,7 +25,7 @@ from elftools.elf.relocation import RelocationSection
 from elftools.elf.sections import SymbolTableSection
 
 from patcherex2.components.command_runner import DEFAULT_COMMAND_RUNNER, CommandRunner
-from patcherex2.components.compilers import (
+from patcherex2.components.compiler import (
     CompilationEngine,
     CompilerPipeline,
     ObjectCompiler,
@@ -89,42 +89,6 @@ def create_elf_compiler(
 class ElfCompilationEngine(CompilationEngine):
     """Resolve, link, validate, and extract code from ELF objects."""
 
-    def __init__(
-        self,
-        architecture: ArchitectureInfo,
-        symbol_resolver: SymbolResolver,
-        linker: str,
-        position_independent: bool,
-        *,
-        resolve_address_symbols: bool = False,
-        command_runner: CommandRunner = DEFAULT_COMMAND_RUNNER,
-    ) -> None:
-        self.architecture: ArchitectureInfo = architecture
-        self.symbol_resolver: SymbolResolver = symbol_resolver
-        self.linker: str = linker
-        self.position_independent: bool = position_independent
-        self.resolve_address_symbols: bool = resolve_address_symbols
-        self.command_runner = command_runner
-
-    @override
-    def compile(
-        self,
-        object_bytes: bytes,
-        base: int = 0,
-        symbols: Mapping[str, int] | None = None,
-    ) -> bytes:
-        """Resolve and link a relocatable ELF object into patch bytes."""
-        resolved_symbols = self.symbol_resolver.resolve(symbols)
-        with io.BytesIO(object_bytes) as stream:
-            elf = ELFFile(stream)
-            self.check_got_relocations(elf, set(resolved_symbols))
-            self.check_object_arch(elf)
-            rodata_sections = self._linker_rodata_sections(elf)
-            if self.resolve_address_symbols:
-                self._add_address_symbols(elf, resolved_symbols)
-        linker_symbols = self.linker_script_symbols(resolved_symbols)
-        return self._link_object(object_bytes, base, linker_symbols, rodata_sections)
-
     @staticmethod
     def linker_script_symbols(symbols: Mapping[str, int]) -> dict[str, int]:
         """Return symbols whose names are valid in a linker script."""
@@ -166,26 +130,6 @@ class ElfCompilationEngine(CompilationEngine):
             except ValueError:
                 continue
 
-    def check_object_arch(self, elf: ELFFile) -> None:
-        """Reject an ELF object that does not match the target architecture."""
-        expected = self.architecture.elf_arch
-        actual = {
-            "e_machine": elf.header["e_machine"],
-            "ei_class": elf.header["e_ident"]["EI_CLASS"],
-            "ei_data": elf.header["e_ident"]["EI_DATA"],
-        }
-        mismatched = {
-            key: (value, actual[key]) for key, value in expected.items() if actual[key] != value
-        }
-        if not mismatched:
-            return
-        details = ", ".join(
-            f"{key}: expected {want}, got {got}" for key, (want, got) in mismatched.items()
-        )
-        raise ObjectArchMismatchError(
-            f"Compiled patch code does not match the target architecture ({details})"
-        )
-
     @staticmethod
     def check_undefined_symbols(elf: ELFFile) -> None:
         """Reject a linked object that still references undefined symbols."""
@@ -216,7 +160,91 @@ class ElfCompilationEngine(CompilationEngine):
                 "Linked patch object references undefined symbols: " + ", ".join(sorted(unresolved))
             )
 
-    def check_got_relocations(self, elf: ELFFile, defined_symbols: set[str]) -> None:
+    @staticmethod
+    def _relocation_needs_got(
+        elf: ELFFile,
+        section: RelocationSection,
+        relocation: Any,
+        name: str,
+    ) -> bool:
+        return (
+            "GOT" in name
+            or (elf.header["e_machine"] == "EM_386" and relocation.entry.r_info_type == 43)
+            or (elf.header["e_machine"] == "EM_PPC64" and section.name.endswith(".toc"))
+        )
+
+    @staticmethod
+    def _extract_code(linked_path: str, base: int) -> bytes:
+        loader = cle.Loader(linked_path, main_opts={"base_addr": 0x0})
+        section = next(
+            (section for section in loader.main_object.sections if section.name == ".patcherex2"),
+            None,
+        )
+        if section is None:
+            raise RuntimeError("Linked patch object has no .patcherex2 section")
+        compiled_start = loader.all_objects[0].entry + base
+        return loader.memory.load(
+            compiled_start,
+            section.memsize - compiled_start,
+        )
+
+    def __init__(
+        self,
+        architecture: ArchitectureInfo,
+        symbol_resolver: SymbolResolver,
+        linker: str,
+        position_independent: bool,
+        *,
+        resolve_address_symbols: bool = False,
+        command_runner: CommandRunner = DEFAULT_COMMAND_RUNNER,
+    ) -> None:
+        self.architecture: ArchitectureInfo = architecture
+        self.symbol_resolver: SymbolResolver = symbol_resolver
+        self.linker: str = linker
+        self.position_independent: bool = position_independent
+        self.resolve_address_symbols: bool = resolve_address_symbols
+        self.command_runner = command_runner
+
+    @override
+    def compile(
+        self: Self,
+        object_bytes: bytes,
+        base: int = 0,
+        symbols: Mapping[str, int] | None = None,
+    ) -> bytes:
+        """Resolve and link a relocatable ELF object into patch bytes."""
+        resolved_symbols = self.symbol_resolver.resolve(symbols)
+        with io.BytesIO(object_bytes) as stream:
+            elf = ELFFile(stream)
+            self.check_got_relocations(elf, set(resolved_symbols))
+            self.check_object_arch(elf)
+            rodata_sections = self._linker_rodata_sections(elf)
+            if self.resolve_address_symbols:
+                self._add_address_symbols(elf, resolved_symbols)
+        linker_symbols = self.linker_script_symbols(resolved_symbols)
+        return self._link_object(object_bytes, base, linker_symbols, rodata_sections)
+
+    def check_object_arch(self: Self, elf: ELFFile) -> None:
+        """Reject an ELF object that does not match the target architecture."""
+        expected = self.architecture.elf_arch
+        actual = {
+            "e_machine": elf.header["e_machine"],
+            "ei_class": elf.header["e_ident"]["EI_CLASS"],
+            "ei_data": elf.header["e_ident"]["EI_DATA"],
+        }
+        mismatched = {
+            key: (value, actual[key]) for key, value in expected.items() if actual[key] != value
+        }
+        if not mismatched:
+            return
+        details = ", ".join(
+            f"{key}: expected {want}, got {got}" for key, (want, got) in mismatched.items()
+        )
+        raise ObjectArchMismatchError(
+            f"Compiled patch code does not match the target architecture ({details})"
+        )
+
+    def check_got_relocations(self: Self, elf: ELFFile, defined_symbols: set[str]) -> None:
         """Reject fixed-address relocations that require a GOT."""
         e_machine: str = elf.header["e_machine"]
         if (relocation_types := _ELF_RELOCATION_TYPE_MAP.get(e_machine)) is None:
@@ -248,21 +276,8 @@ class ElfCompilationEngine(CompilationEngine):
                 f"Fixed-address patch references absolute symbols through unsupported relocations: {details}"
             )
 
-    @staticmethod
-    def _relocation_needs_got(
-        elf: ELFFile,
-        section: RelocationSection,
-        relocation: Any,
-        name: str,
-    ) -> bool:
-        return (
-            "GOT" in name
-            or (elf.header["e_machine"] == "EM_386" and relocation.entry.r_info_type == 43)
-            or (elf.header["e_machine"] == "EM_PPC64" and section.name.endswith(".toc"))
-        )
-
     def _link_object(
-        self,
+        self: Self,
         object_bytes: bytes,
         base: int,
         symbols: Mapping[str, int],
@@ -288,7 +303,7 @@ class ElfCompilationEngine(CompilationEngine):
                 self.check_undefined_symbols(ELFFile(stream))
             return self._extract_code(linked_path, base)
 
-    def _run_linker(self, object_path: str, script_path: str, linked_path: str) -> None:
+    def _run_linker(self: Self, object_path: str, script_path: str, linked_path: str) -> None:
         try:
             self.command_runner.run(
                 [
@@ -304,18 +319,3 @@ class ElfCompilationEngine(CompilationEngine):
         except CalledProcessError as error:
             logger.error(error.stderr.decode("utf-8"))
             raise
-
-    @staticmethod
-    def _extract_code(linked_path: str, base: int) -> bytes:
-        loader = cle.Loader(linked_path, main_opts={"base_addr": 0x0})
-        section = next(
-            (section for section in loader.main_object.sections if section.name == ".patcherex2"),
-            None,
-        )
-        if section is None:
-            raise RuntimeError("Linked patch object has no .patcherex2 section")
-        compiled_start = loader.all_objects[0].entry + base
-        return loader.memory.load(
-            compiled_start,
-            section.memsize - compiled_start,
-        )

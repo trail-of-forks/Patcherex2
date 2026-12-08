@@ -10,6 +10,7 @@ failure mode.
 """
 
 import warnings
+from typing import Self
 
 import pytest
 
@@ -35,15 +36,19 @@ SYMBOLS = {
 
 
 class _FakeAssemblyBackend:
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    """Reject unexpected assembly during symbol-resolution tests."""
+
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         raise AssertionError("symbol-resolution tests do not assemble code")
 
 
 class _RecordingAssemblyBackend:
+    """Capture the assembly requests made after symbol substitution."""
+
     def __init__(self) -> None:
         self.calls: list[tuple[str, int, bool]] = []
 
-    def assemble(self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
+    def assemble(self: Self, code: str, base: int = 0, *, is_thumb: bool = False) -> bytes:
         self.calls.append((code, base, is_thumb))
         return b"assembled"
 
